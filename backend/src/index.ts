@@ -10,6 +10,7 @@ import dashboardRoutes from './routes/dashboard.routes';
 import { authRoutes, usuarioRoutes, auditoriaRoutes } from './routes/auth.routes';
 import { gastoRoutes, empleadoRoutes, planillaRoutes, finanzasRoutes } from './routes/finanzas.routes';
 import reportesRoutes from './routes/reportes.routes';
+import pagoPublicoRoutes from './routes/pagoPublico.routes';
 import { requireAuth, requireRol, appOUsuario, auditar } from './middleware/auth';
 
 dotenv.config();
@@ -27,6 +28,8 @@ const soloCeo = [requireAuth, requireRol('CEO'), auditar];
 const todos = [requireAuth, requireRol('CEO', 'JEFE_PLANTA', 'OPERARIO'), auditar];
 
 app.use('/api/auth', auditar, authRoutes);
+// Pasarela: página pública de pago del cliente (sin sesión, acceso por token del link)
+app.use('/api/pago-publico', pagoPublicoRoutes);
 
 // La app Android registra Yapes con su clave (X-API-KEY); el resto de /pagos exige sesión
 app.use(

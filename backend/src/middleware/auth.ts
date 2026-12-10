@@ -85,6 +85,8 @@ function describir(req: Request): string {
     [/^\/pedidos\/\d+\/en-ruta$/, 'PUT', () => `Envió el pedido #${id} a ruta`],
     [/^\/pedidos\/\d+\/completar$/, 'PUT', () => `Finalizó la entrega del pedido #${id} (${b.metodoPago ?? 'Efectivo'})`],
     [/^\/pedidos\/\d+\/cancelar$/, 'PUT', () => `Canceló el pedido #${id}`],
+    [/^\/pedidos\/\d+\/link-pago$/, 'POST', () => `Generó link de pago del pedido #${id}`],
+    [/^\/pedidos\/\d+\/cobrar$/, 'PUT', () => `Registró el cobro del pedido #${id} (${b.metodoPago ?? ''})`],
     [/^\/clientes$/, 'POST', () => `Registró al cliente "${b.nombre ?? ''}"`],
     [/^\/clientes\/\d+$/, 'PUT', () => `Editó al cliente #${id}`],
     [/^\/clientes\/\d+$/, 'DELETE', () => `Dio de baja al cliente #${id}`],

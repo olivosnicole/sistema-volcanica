@@ -28,13 +28,13 @@ function iconoDe(r: Registro) {
   if (r.ruta.includes('/pedidos')) return ShoppingCart;
   if (r.ruta.includes('/clientes')) return Users;
   if (r.ruta.includes('/inventario')) return Package;
-  if (r.ruta.includes('/pagos')) return Wallet;
+  if (r.ruta.includes('/pagos') || r.ruta.includes('/pago-publico')) return Wallet;
   if (r.ruta.includes('/usuarios') || r.ruta.includes('/auth')) return UserCog;
   return Activity;
 }
 
-const TONO_ROL: Record<string, Tono> = { CEO: 'violet', JEFE_PLANTA: 'brand', OPERARIO: 'amber', APP: 'green' };
-const nombreRol = (r: string) => (r === 'APP' ? 'App Yape' : NOMBRE_ROL[r as Rol] ?? r);
+const TONO_ROL: Record<string, Tono> = { CEO: 'violet', JEFE_PLANTA: 'brand', OPERARIO: 'amber', APP: 'green', PASARELA: 'green' };
+const nombreRol = (r: string) => (r === 'APP' ? 'App Yape' : r === 'PASARELA' ? 'Pasarela' : NOMBRE_ROL[r as Rol] ?? r);
 
 export default function Bitacora() {
   const hoy = new Date();

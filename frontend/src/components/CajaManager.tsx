@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react';
-import { Smartphone, Plus, RefreshCw, Wallet, Banknote, Monitor, Link2, Unlink, Receipt, Truck } from 'lucide-react';
+import { Smartphone, Plus, RefreshCw, Wallet, Banknote, Monitor, Link2, Unlink, Receipt, Truck, CreditCard } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
 import {
@@ -189,6 +189,10 @@ export default function CajaManager() {
                         {p.origen === 'APP_ANDROID' ? (
                           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-700">
                             <Smartphone size={14} /> App automática
+                          </span>
+                        ) : p.origen === 'PASARELA' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700">
+                            <CreditCard size={14} /> Pasarela (link)
                           </span>
                         ) : p.origen === 'PEDIDO' ? (
                           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">

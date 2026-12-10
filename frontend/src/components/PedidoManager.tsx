@@ -20,6 +20,10 @@ import {
   AlertTriangle,
   Home,
   Building2,
+  Link2,
+  Copy,
+  MessageCircle,
+  CreditCard,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
@@ -62,6 +66,8 @@ interface Pedido {
   fechaCreacion: string;
   fechaCompletado: string | null;
   repartidor?: { id: number; nombre: string } | null;
+  pagoId?: number | null;
+  solicitudPago?: { token: string; estado: string; expiraEn: string; monto: string | number } | null;
 }
 
 interface EmpleadoMin {
@@ -78,7 +84,7 @@ interface PagoYape {
   fechaHora: string;
 }
 
-type Metodo = 'Efectivo' | 'Yape' | 'Transferencia';
+type Metodo = 'Efectivo' | 'Yape' | 'Transferencia' | 'Link de pago';
 
 // ---------- Utilidades ----------
 
@@ -98,7 +104,16 @@ function hace(iso: string) {
   return new Date(iso).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
 }
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
-const TONO_METODO: Record<string, Tono> = { Efectivo: 'green', Yape: 'violet', Transferencia: 'brand' };
+const TONO_METODO: Record<string, Tono> = { Efectivo: 'green', Yape: 'violet', Transferencia: 'brand', Tarjeta: 'brand', 'Link de pago': 'amber' };
+
+// Link público de pago (lo abre el cliente en su celular)
+const urlPago = (token: string) => `${window.location.origin}/pagar/${token}`;
+const telefonoWhatsApp = (tel: string) => {
+  const d = tel.replace(/\D/g, '');
+  return d.length === 9 ? `51${d}` : d; // celulares peruanos de 9 dígitos
+};
+const mensajeWhatsApp = (p: { id: number; cliente: { nombre: string } }, monto: number, token: string) =>
+  `Hola ${p.cliente.nombre.split(' ')[0]}, gracias por tu pedido de agua Volcánica. Puedes pagar S/ ${monto.toFixed(2)} con tarjeta aquí: ${urlPago(token)}`;
 
 // ---------- Subcomponentes ----------
 
@@ -191,6 +206,9 @@ export default function PedidoManager() {
   const [pagoYapeId, setPagoYapeId] = useState<number | null>(null);
   const [cierre, setCierre] = useState({ entregados: '1', devueltos: '1', nuevos: '0', precioNuevo: '30', metodo: 'Efectivo' as Metodo });
   const [cerrando, setCerrando] = useState(false);
+  // Link de pago recién generado o consultado (modal para copiar / enviar por WhatsApp)
+  const [linkPago, setLinkPago] = useState<{ pedido: Pedido; token: string; monto: number } | null>(null);
+  const [aCobrar, setACobrar] = useState<Pedido | null>(null);
 
   // Repartidor que sale con los pedidos (se recuerda entre visitas). Sirve para su pago por producción.
   const [repartidores, setRepartidores] = useState<EmpleadoMin[]>([]);
@@ -363,7 +381,7 @@ export default function PedidoManager() {
     if (cierre.metodo === 'Yape' && !pagoYapeId) return toast.error('Selecciona el Yape recibido');
     setCerrando(true);
     try {
-      await api(`/pedidos/${aCerrar.id}/completar`, {
+      const r = await api<Pedido>(`/pedidos/${aCerrar.id}/completar`, {
         method: 'PUT',
         body: JSON.stringify({
           cantidadEntregada: entregados,
@@ -373,7 +391,10 @@ export default function PedidoManager() {
           pagoId: cierre.metodo === 'Yape' ? pagoYapeId : undefined,
         }),
       });
-      toast.success('¡Entrega completada!');
+      toast.success(cierre.metodo === 'Link de pago' ? 'Entrega completada. Envía el link de pago al cliente.' : '¡Entrega completada!');
+      if (cierre.metodo === 'Link de pago' && r.solicitudPago) {
+        setLinkPago({ pedido: aCerrar, token: r.solicitudPago.token, monto: Number(r.solicitudPago.monto) });
+      }
       setACerrar(null);
       cargar();
     } catch (e) {
@@ -383,7 +404,44 @@ export default function PedidoManager() {
     }
   };
 
+  const verLink = async (p: Pedido) => {
+    try {
+      // Si venció o no existe se genera uno nuevo
+      const vigente = p.solicitudPago && p.solicitudPago.estado === 'PENDIENTE' && new Date(p.solicitudPago.expiraEn) > new Date();
+      const s = vigente ? p.solicitudPago! : await api<NonNullable<Pedido['solicitudPago']>>(`/pedidos/${p.id}/link-pago`, { method: 'POST' });
+      setLinkPago({ pedido: p, token: s.token, monto: Number(s.monto) });
+      if (!vigente) cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo generar el link');
+    }
+  };
+
+  const cobrarEnEfectivo = async () => {
+    if (!aCobrar) return;
+    try {
+      await api(`/pedidos/${aCobrar.id}/cobrar`, { method: 'PUT', body: JSON.stringify({ metodoPago: 'Efectivo' }) });
+      toast.success(`Cobro de ${aCobrar.cliente.nombre} registrado en Caja`);
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo registrar el cobro');
+    } finally {
+      setACobrar(null);
+    }
+  };
+
+  const copiar = async (texto: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      toast.success('Link copiado');
+    } catch {
+      toast.error('No se pudo copiar; selecciónalo manualmente');
+    }
+  };
+
   // ---------- Datos derivados ----------
+
+  // Entregados que esperan pago por link (cualquier día)
+  const porCobrar = pedidos.filter((p) => p.estado === 'COMPLETADO' && p.metodoPago === 'Link de pago' && !p.pagoId);
 
   const pendientes = pedidos.filter((p) => p.estado === 'PENDIENTE');
   const enRuta = pedidos.filter((p) => p.estado === 'EN_RUTA');
@@ -393,7 +451,7 @@ export default function PedidoManager() {
 
   const bidonesPendientes = pendientes.reduce((s, p) => s + p.cantidadSolicitada, 0);
   const bidonesRuta = enRuta.reduce((s, p) => s + p.cantidadSolicitada, 0);
-  const cobradoHoy = completadosHoy.reduce((s, p) => s + Number(p.montoTotal ?? 0), 0);
+  const cobradoHoy = completadosHoy.filter((p) => p.metodoPago !== 'Link de pago' || p.pagoId).reduce((s, p) => s + Number(p.montoTotal ?? 0), 0);
 
   const resumen = [
     { label: 'Pendientes', valor: pendientes.length, sub: `${bidonesPendientes} bidones`, icon: Clock, color: 'bg-amber-50 text-amber-600' },
@@ -440,6 +498,33 @@ export default function PedidoManager() {
           </div>
         ))}
       </div>
+
+      {/* Por cobrar con link de pago */}
+      {porCobrar.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+            <CreditCard size={16} /> Por cobrar con link de pago
+            <span className="font-normal text-amber-700">
+              · {porCobrar.length} pedido{porCobrar.length !== 1 && 's'} · {soles(porCobrar.reduce((s, p) => s + Number(p.montoTotal ?? 0), 0))}
+            </span>
+          </h3>
+          <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {porCobrar.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold capitalize text-slate-800">{p.cliente.nombre}</p>
+                  <p className="text-xs text-slate-500">
+                    #{p.id} · {new Date(p.fechaCompletado!).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })} ·{' '}
+                    <span className="font-semibold text-slate-700">{soles(Number(p.montoTotal ?? 0))}</span>
+                  </p>
+                </div>
+                <IconButton icon={Link2} label="Ver link de pago" tone="brand" onClick={() => verLink(p)} />
+                <IconButton icon={Banknote} label="Pagó en efectivo" tone="brand" onClick={() => setACobrar(p)} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Tablero */}
       {cargando ? (
@@ -534,7 +619,13 @@ export default function PedidoManager() {
                 </div>
                 <div className="text-right">
                   <p className="text-sm font-bold tabular-nums text-slate-900">{soles(Number(p.montoTotal ?? 0))}</p>
-                  <Badge tone={TONO_METODO[p.metodoPago ?? ''] ?? 'slate'}>{p.metodoPago ?? 'Pagado'}</Badge>
+                  {p.metodoPago === 'Link de pago' && !p.pagoId ? (
+                    <button onClick={() => verLink(p)} className="inline-flex" title="Ver link de pago">
+                      <Badge tone="amber">Por cobrar</Badge>
+                    </button>
+                  ) : (
+                    <Badge tone={TONO_METODO[p.metodoPago ?? ''] ?? 'slate'}>{p.metodoPago ?? 'Pagado'}</Badge>
+                  )}
                 </div>
               </article>
             ))}
@@ -700,9 +791,17 @@ export default function PedidoManager() {
                   { value: 'Efectivo', label: <><Banknote size={15} /> Efectivo</> },
                   { value: 'Yape', label: <><Smartphone size={15} /> Yape</> },
                   { value: 'Transferencia', label: <><Landmark size={15} /> Transferencia</> },
+                  { value: 'Link de pago', label: <><CreditCard size={15} /> Tarjeta (link)</> },
                 ]}
               />
             </Field>
+
+            {cierre.metodo === 'Link de pago' && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+                <Link2 size={16} className="mt-0.5 shrink-0" />
+                Se generará un link para que el cliente pague {soles(total)} con tarjeta desde su celular. El pedido quedará <b>por cobrar</b> hasta que pague.
+              </p>
+            )}
 
             {cierre.metodo === 'Yape' && (
               <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3">
@@ -787,6 +886,55 @@ export default function PedidoManager() {
         danger
         onConfirm={cancelar}
         onCancel={() => setACancelar(null)}
+      />
+
+      {/* ---------- Modal: link de pago ---------- */}
+      <Modal
+        open={linkPago !== null}
+        onClose={() => setLinkPago(null)}
+        size="sm"
+        title="Link de pago"
+        subtitle={linkPago ? `Pedido #${linkPago.pedido.id} · ${linkPago.pedido.cliente.nombre}` : undefined}
+        footer={<Button variant="secondary" onClick={() => setLinkPago(null)}>Cerrar</Button>}
+      >
+        {linkPago && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-slate-50 p-4 text-center">
+              <p className="text-xs uppercase tracking-wide text-slate-500">Monto a cobrar</p>
+              <p className="mt-1 text-3xl font-bold tabular-nums text-slate-900">{soles(linkPago.monto)}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                readOnly
+                value={urlPago(linkPago.token)}
+                onFocus={(e) => e.target.select()}
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-700"
+                aria-label="Link de pago"
+              />
+              <Button variant="secondary" icon={Copy} onClick={() => copiar(urlPago(linkPago.token))}>Copiar</Button>
+            </div>
+            <a
+              href={`https://wa.me/${telefonoWhatsApp(linkPago.pedido.cliente.telefono ?? '')}?text=${encodeURIComponent(mensajeWhatsApp(linkPago.pedido, linkPago.monto, linkPago.token))}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#1f9d55] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#188046]"
+            >
+              <MessageCircle size={17} /> Enviar por WhatsApp
+            </a>
+            <p className="text-center text-xs text-slate-500">
+              El cliente paga con tarjeta desde su celular. El pago entra solo a Caja y el pedido se marca como cobrado.
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={aCobrar !== null}
+        title="Registrar cobro en efectivo"
+        message={`${aCobrar?.cliente.nombre} pagó ${soles(Number(aCobrar?.montoTotal ?? 0))} en efectivo. Se registrará en Caja y el link de pago quedará anulado.`}
+        confirmLabel="Registrar cobro"
+        onConfirm={cobrarEnEfectivo}
+        onCancel={() => setACobrar(null)}
       />
     </div>
   );

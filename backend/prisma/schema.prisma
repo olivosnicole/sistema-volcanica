@@ -111,6 +111,9 @@ model Pedido {
   repartidorId          Int?
   repartidor            Empleado? @relation(fields: [repartidorId], references: [id])
 
+  // Link de pago con tarjeta (pasarela) cuando el cliente paga después de la entrega
+  solicitudPago         SolicitudPago?
+
   movimientos           MovimientoInventario[]
 }
 
@@ -248,11 +251,35 @@ model RegistroPago {
   numeroOperacion String?  @unique 
   remitente       String?  
   fechaHora       DateTime @default(now())
-  origen          String   @default("MANUAL") // "APP_ANDROID" (Yape detectado), "PANEL_WEB" (ingreso manual) o "PEDIDO" (cobro al cerrar un pedido)
+  origen          String   @default("MANUAL") // "APP_ANDROID" (Yape detectado), "PANEL_WEB" (ingreso manual), "PEDIDO" (cobro al cerrar un pedido) o "PASARELA" (pago con tarjeta por link)
 
   entregaId       Int?     @unique
   entrega         Entrega? @relation(fields: [entregaId], references: [id])
 
   // NUEVO: Relación inversa para enlazar este pago a un Pedido específico
   pedido          Pedido?
+  solicitudPago   SolicitudPago?
+}
+
+// PASARELA DE PAGO: link que se envía al cliente para pagar un pedido con tarjeta.
+// El token va en la URL pública /pagar/:token (no requiere sesión).
+model SolicitudPago {
+  id          Int       @id @default(autoincrement())
+  token       String    @unique
+  pedidoId    Int       @unique
+  pedido      Pedido    @relation(fields: [pedidoId], references: [id])
+  monto       Decimal   @db.Decimal(10, 2)
+  // PENDIENTE | PROCESANDO | PAGADO | ANULADO
+  estado      String    @default("PENDIENTE")
+  proveedor   String    // CULQI | DEMO
+  cargoId     String?   // id del cargo en la pasarela
+  email       String?   // correo que ingresó el cliente al pagar
+  ultimoError String?
+  intentos    Int       @default(0)
+  creadoEn    DateTime  @default(now())
+  expiraEn    DateTime
+  pagadoEn    DateTime?
+
+  pagoId      Int?      @unique
+  pago        RegistroPago? @relation(fields: [pagoId], references: [id])
 }

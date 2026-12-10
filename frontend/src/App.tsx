@@ -14,6 +14,7 @@ import GastoManager from './components/GastoManager';
 import PlanillaManager from './components/PlanillaManager';
 import ResultadosManager from './components/ResultadosManager';
 import ReporteManager from './components/ReporteManager';
+import PagoPublico from './components/PagoPublico';
 import { AuthProvider, useAuth, puedeVer, inicioPorRol } from './lib/auth';
 
 // Exige sesión; si el rol no puede ver la ruta, lo lleva a su pantalla de inicio
@@ -34,6 +35,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          {/* Página pública: el cliente paga su pedido con el link recibido (sin sesión) */}
+          <Route path="/pagar/:token" element={<PagoPublico />} />
           <Route
             path="/"
             element={

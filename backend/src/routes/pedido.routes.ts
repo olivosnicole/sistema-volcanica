@@ -8,7 +8,11 @@ import {
 } from '../services/inventario.service';
 
 const router = Router();
+import { crearSolicitud } from '../services/pasarela.service';
+
 const prisma = new PrismaClient();
+// Método para cobrar después de la entrega con tarjeta (pasarela)
+const LINK_PAGO = 'Link de pago';
 
 // Crear un nuevo pedido
 router.post('/', async (req, res) => {
@@ -34,7 +38,11 @@ router.post('/', async (req, res) => {
 router.get('/', async (req, res) => {
   try {
     const pedidos = await prisma.pedido.findMany({
-      include: { cliente: true, repartidor: { select: { id: true, nombre: true } } },
+      include: {
+        cliente: true,
+        repartidor: { select: { id: true, nombre: true } },
+        solicitudPago: { select: { token: true, estado: true, expiraEn: true, monto: true } },
+      },
       orderBy: { fechaCreacion: 'desc' }
     });
     res.json(pedidos);
@@ -149,7 +157,11 @@ router.put('/:id/completar', async (req, res) => {
 
       // Pago: Yape se concilia con el detectado por la app; efectivo/transferencia se registra en Caja
       let pagoFinalId: number | null = null;
-      if (metodo === 'Yape') {
+      if (metodo === LINK_PAGO) {
+        // El cliente paga después con tarjeta: queda "por cobrar" hasta que use el link
+        if (montoTotal <= 0) throw new ReglaNegocioError('No hay monto que cobrar con link de pago');
+        await crearSolicitud(tx, pedidoActual.id, montoTotal);
+      } else if (metodo === 'Yape') {
         if (!pagoId) throw new ReglaNegocioError('Selecciona el Yape recibido para este pedido');
         const pago = await tx.registroPago.findUnique({ where: { id: Number(pagoId) }, include: { pedido: true } });
         if (!pago || !pago.metodoPago.includes('Yape')) throw new ReglaNegocioError('El pago Yape seleccionado no existe');
@@ -189,6 +201,9 @@ router.put('/:id/completar', async (req, res) => {
             data: { bidonesPrestados: { increment: deudaGenerada } }
             });
         }
+        if (metodo === LINK_PAGO) {
+          return tx.pedido.findUnique({ where: { id: pedidoCompletado.id }, include: { solicitudPago: true } });
+        }
         return pedidoCompletado;
         });
 
@@ -205,5 +220,51 @@ router.put('/:id/completar', async (req, res) => {
     }
 
 });  
+
+// GENERAR / RENOVAR LINK DE PAGO de un pedido completado que aún no se cobró
+router.post('/:id/link-pago', async (req, res) => {
+  const pedido = await prisma.pedido.findUnique({ where: { id: Number(req.params.id) } });
+  if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado' });
+  if (pedido.estado !== 'COMPLETADO') return res.status(400).json({ error: 'Solo se genera link para pedidos entregados' });
+  if (pedido.pagoId) return res.status(400).json({ error: 'Este pedido ya está cobrado' });
+  const s = await crearSolicitud(prisma, pedido.id, Number(pedido.montoTotal ?? 0));
+  await prisma.pedido.update({ where: { id: pedido.id }, data: { metodoPago: LINK_PAGO } });
+  res.json(s);
+});
+
+// COBRAR UN PEDIDO POR COBRAR por otro medio (el cliente pagó en efectivo, Yape...) { metodoPago, pagoId? }
+router.put('/:id/cobrar', async (req, res) => {
+  const metodo = String(req.body?.metodoPago ?? '');
+  if (!['Efectivo', 'Transferencia', 'Yape'].includes(metodo)) return res.status(400).json({ error: 'Método de pago inválido' });
+  try {
+    const r = await prisma.$transaction(async (tx) => {
+      const pedido = await tx.pedido.findUnique({ where: { id: Number(req.params.id) }, include: { cliente: true } });
+      if (!pedido) throw new ReglaNegocioError('Pedido no encontrado');
+      if (pedido.estado !== 'COMPLETADO' || pedido.pagoId) throw new ReglaNegocioError('Este pedido no está pendiente de cobro');
+      const sol = await tx.solicitudPago.findUnique({ where: { pedidoId: pedido.id } });
+      if (sol?.estado === 'PROCESANDO') throw new ReglaNegocioError('El cliente está pagando con tarjeta en este momento');
+      let pagoId: number;
+      if (metodo === 'Yape') {
+        if (!req.body?.pagoId) throw new ReglaNegocioError('Selecciona el Yape recibido');
+        const pago = await tx.registroPago.findUnique({ where: { id: Number(req.body.pagoId) }, include: { pedido: true } });
+        if (!pago || !pago.metodoPago.includes('Yape')) throw new ReglaNegocioError('El pago Yape seleccionado no existe');
+        if (pago.pedido) throw new ReglaNegocioError(`Ese Yape ya está asociado al pedido #${pago.pedido.id}`);
+        pagoId = pago.id;
+      } else {
+        const pago = await tx.registroPago.create({
+          data: { monto: pedido.montoTotal ?? 0, metodoPago: metodo, remitente: pedido.cliente.nombre, origen: 'PEDIDO' },
+        });
+        pagoId = pago.id;
+      }
+      if (sol && sol.estado !== 'PAGADO') await tx.solicitudPago.update({ where: { id: sol.id }, data: { estado: 'ANULADO' } });
+      return tx.pedido.update({ where: { id: pedido.id }, data: { pagoId, metodoPago: metodo } });
+    });
+    res.json(r);
+  } catch (e) {
+    if (e instanceof ReglaNegocioError) return res.status(400).json({ error: e.message });
+    console.error(e);
+    res.status(500).json({ error: 'No se pudo registrar el cobro' });
+  }
+});
 
 export default router;
