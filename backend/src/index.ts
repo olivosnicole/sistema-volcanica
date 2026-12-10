@@ -8,6 +8,8 @@ import pedidoRoutes from './routes/pedido.routes';
 import inventarioRoutes from './routes/inventario.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import { authRoutes, usuarioRoutes, auditoriaRoutes } from './routes/auth.routes';
+import { gastoRoutes, empleadoRoutes, planillaRoutes, finanzasRoutes } from './routes/finanzas.routes';
+import reportesRoutes from './routes/reportes.routes';
 import { requireAuth, requireRol, appOUsuario, auditar } from './middleware/auth';
 
 dotenv.config();
@@ -42,6 +44,13 @@ app.use('/api/jornadas', ...gestion, jornadaRoutes);
 app.use('/api/dashboard', ...gestion, dashboardRoutes);
 app.use('/api/inventario', ...todos, inventarioRoutes); // el controlador limita qué registra el operario
 app.use('/api/usuarios', ...soloCeo, usuarioRoutes);
+// Finanzas: cada router aplica su propio control de rol
+app.use('/api/gastos', requireAuth, auditar, gastoRoutes);
+app.use('/api/empleados', requireAuth, auditar, empleadoRoutes);
+app.use('/api/planilla', requireAuth, auditar, planillaRoutes);
+app.use('/api/finanzas', requireAuth, auditar, finanzasRoutes);
+// Reportes PDF/Excel: el router valida el rol según el tipo de reporte
+app.use('/api/reportes', requireAuth, reportesRoutes);
 app.use('/api/auditoria', ...soloCeo, auditoriaRoutes);
 
 app.listen(port, () => {

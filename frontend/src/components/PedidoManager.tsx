@@ -34,6 +34,7 @@ import {
   Input,
   Segmented,
   SearchInput,
+  Select,
   Skeleton,
   type Tono,
 } from './ui';
@@ -60,6 +61,13 @@ interface Pedido {
   metodoPago: string | null;
   fechaCreacion: string;
   fechaCompletado: string | null;
+  repartidor?: { id: number; nombre: string } | null;
+}
+
+interface EmpleadoMin {
+  id: number;
+  nombre: string;
+  cargo: string;
 }
 
 interface PagoYape {
@@ -184,6 +192,19 @@ export default function PedidoManager() {
   const [cierre, setCierre] = useState({ entregados: '1', devueltos: '1', nuevos: '0', precioNuevo: '30', metodo: 'Efectivo' as Metodo });
   const [cerrando, setCerrando] = useState(false);
 
+  // Repartidor que sale con los pedidos (se recuerda entre visitas). Sirve para su pago por producción.
+  const [repartidores, setRepartidores] = useState<EmpleadoMin[]>([]);
+  const [repartidorId, setRepartidorId] = useState(() => localStorage.getItem('volcanica.repartidor') ?? '');
+  useEffect(() => {
+    api<EmpleadoMin[]>('/empleados?activos=1')
+      .then((e) => setRepartidores(e.filter((x) => x.cargo === 'REPARTIDOR')))
+      .catch(() => {});
+  }, []);
+  const elegirRepartidor = (v: string) => {
+    setRepartidorId(v);
+    localStorage.setItem('volcanica.repartidor', v);
+  };
+
   const cargar = async () => {
     try {
       const data = await api<Pedido[]>('/pedidos');
@@ -291,8 +312,9 @@ export default function PedidoManager() {
 
   const moverARuta = async (p: Pedido) => {
     try {
-      await api(`/pedidos/${p.id}/en-ruta`, { method: 'PUT' });
-      toast.success(`Pedido de ${p.cliente.nombre} en ruta`);
+      const rep = repartidores.find((r) => String(r.id) === repartidorId);
+      await api(`/pedidos/${p.id}/en-ruta`, { method: 'PUT', body: JSON.stringify({ repartidorId: rep?.id ?? null }) });
+      toast.success(`Pedido de ${p.cliente.nombre} en ruta${rep ? ` con ${rep.nombre}` : ''}`);
       cargar();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No se pudo mover a ruta', { duration: 6000 });
@@ -386,7 +408,21 @@ export default function PedidoManager() {
         title="Gestión de Pedidos"
         subtitle="Registra ventas, despacha a ruta y concilia pagos"
         icon={ShoppingCart}
-        actions={<Button icon={Plus} onClick={abrirNuevo}>Nuevo pedido</Button>}
+        actions={
+          <>
+            {repartidores.length > 0 && (
+              <label className="flex items-center gap-2 text-sm text-slate-600">
+                <Truck size={16} className="text-slate-400" />
+                <span className="hidden xl:inline">Repartidor</span>
+                <Select value={repartidorId} onChange={(e) => elegirRepartidor(e.target.value)} className="max-w-48" aria-label="Repartidor que sale a ruta">
+                  <option value="">Sin asignar</option>
+                  {repartidores.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+                </Select>
+              </label>
+            )}
+            <Button icon={Plus} onClick={abrirNuevo}>Nuevo pedido</Button>
+          </>
+        }
       />
 
       {/* Resumen del día */}
@@ -466,7 +502,12 @@ export default function PedidoManager() {
                     {p.cantidadSolicitada}
                   </span>
                 </div>
-                <p className="mt-2 text-xs text-slate-500">
+                {p.repartidor && (
+                  <p className="mt-2 flex items-center gap-1 text-xs text-slate-500">
+                    <Truck size={12} /> {p.repartidor.nombre}
+                  </p>
+                )}
+                <p className="mt-1 text-xs text-slate-500">
                   A cobrar aprox. <span className="font-semibold text-slate-700">{soles(p.cantidadSolicitada * Number(p.precioUnitarioRecarga))}</span>
                 </p>
                 <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-2.5">

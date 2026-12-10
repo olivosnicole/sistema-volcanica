@@ -34,7 +34,7 @@ router.post('/', async (req, res) => {
 router.get('/', async (req, res) => {
   try {
     const pedidos = await prisma.pedido.findMany({
-      include: { cliente: true },
+      include: { cliente: true, repartidor: { select: { id: true, nombre: true } } },
       orderBy: { fechaCreacion: 'desc' }
     });
     res.json(pedidos);
@@ -90,8 +90,15 @@ router.put('/:id/en-ruta', async (req, res) => {
       const pedido = await tx.pedido.findUnique({ where: { id: Number(id) } });
       if (!pedido) throw new ReglaNegocioError('Pedido no encontrado');
       if (pedido.estado !== 'PENDIENTE') throw new ReglaNegocioError('Solo un pedido pendiente puede salir a ruta');
+      // Repartidor opcional: se usa para pagarle por bidón entregado
+      let repartidorId: number | null = null;
+      if (req.body?.repartidorId) {
+        const emp = await tx.empleado.findUnique({ where: { id: Number(req.body.repartidorId) } });
+        if (!emp || !emp.activo) throw new ReglaNegocioError('El repartidor seleccionado no existe o está inactivo');
+        repartidorId = emp.id;
+      }
       await despacharPedido(tx, pedido.id, pedido.cantidadSolicitada);
-      await tx.pedido.update({ where: { id: pedido.id }, data: { estado: 'EN_RUTA' } });
+      await tx.pedido.update({ where: { id: pedido.id }, data: { estado: 'EN_RUTA', repartidorId } });
     });
     res.json({ message: 'Pedido en ruta' });
   } catch (error) {

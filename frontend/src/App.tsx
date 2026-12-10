@@ -10,6 +10,10 @@ import Dashboard from './components/Dashboard';
 import Login from './components/Login';
 import UsuarioManager from './components/UsuarioManager';
 import Bitacora from './components/Bitacora';
+import GastoManager from './components/GastoManager';
+import PlanillaManager from './components/PlanillaManager';
+import ResultadosManager from './components/ResultadosManager';
+import ReporteManager from './components/ReporteManager';
 import { AuthProvider, useAuth, puedeVer, inicioPorRol } from './lib/auth';
 
 // Exige sesión; si el rol no puede ver la ruta, lo lleva a su pantalla de inicio
@@ -43,6 +47,10 @@ export default function App() {
             <Route path="clientes" element={<Protegida ruta="/clientes"><ClienteManager /></Protegida>} />
             <Route path="inventario" element={<Protegida ruta="/inventario"><InventarioManager /></Protegida>} />
             <Route path="caja" element={<Protegida ruta="/caja"><CajaManager /></Protegida>} />
+            <Route path="gastos" element={<Protegida ruta="/gastos"><GastoManager /></Protegida>} />
+            <Route path="planilla" element={<Protegida ruta="/planilla"><PlanillaManager /></Protegida>} />
+            <Route path="resultados" element={<Protegida ruta="/resultados"><ResultadosManager /></Protegida>} />
+            <Route path="reportes" element={<Protegida ruta="/reportes"><ReporteManager /></Protegida>} />
             <Route path="usuarios" element={<Protegida ruta="/usuarios"><UsuarioManager /></Protegida>} />
             <Route path="bitacora" element={<Protegida ruta="/bitacora"><Bitacora /></Protegida>} />
             <Route path="*" element={<Navigate to="/" replace />} />

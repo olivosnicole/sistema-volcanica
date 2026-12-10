@@ -110,7 +110,7 @@ export default function CajaManager() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Gastos y Caja"
+        title="Caja e ingresos"
         subtitle="Yapes detectados por la app, cobros de pedidos e ingresos manuales"
         icon={Wallet}
         actions={

@@ -10,6 +10,10 @@ import {
   UserCog,
   ScrollText,
   KeyRound,
+  TrendingDown,
+  Wallet,
+  LineChart,
+  FileText,
   type LucideIcon,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -21,7 +25,13 @@ import { Modal, Button, Field, Input, iniciales } from '../ui';
 type Item = { to: string; label: string; icon: LucideIcon };
 
 const SECCIONES: { titulo: string; items: Item[] }[] = [
-  { titulo: 'General', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }] },
+  {
+    titulo: 'General',
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+      { to: '/reportes', label: 'Reportes', icon: FileText },
+    ],
+  },
   {
     titulo: 'Operación',
     items: [
@@ -30,7 +40,15 @@ const SECCIONES: { titulo: string; items: Item[] }[] = [
     ],
   },
   { titulo: 'Planta', items: [{ to: '/inventario', label: 'Control de Bidones', icon: Package }] },
-  { titulo: 'Finanzas', items: [{ to: '/caja', label: 'Gastos y Caja', icon: Receipt }] },
+  {
+    titulo: 'Finanzas',
+    items: [
+      { to: '/caja', label: 'Caja e ingresos', icon: Receipt },
+      { to: '/gastos', label: 'Gastos', icon: TrendingDown },
+      { to: '/planilla', label: 'Planilla', icon: Wallet },
+      { to: '/resultados', label: 'Estado de resultados', icon: LineChart },
+    ],
+  },
   {
     titulo: 'Administración',
     items: [

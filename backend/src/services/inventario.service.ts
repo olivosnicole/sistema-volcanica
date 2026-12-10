@@ -44,6 +44,7 @@ interface NuevoMovimiento {
   responsable?: string | null;
   pedidoId?: number | null;
   usuarioId?: number | null;
+  empleadoId?: number | null;
 }
 
 export function registrarMovimiento(db: Db, m: NuevoMovimiento) {
@@ -58,6 +59,7 @@ export function registrarMovimiento(db: Db, m: NuevoMovimiento) {
       responsable: m.responsable ?? null,
       pedidoId: m.pedidoId ?? null,
       usuarioId: m.usuarioId ?? null,
+      empleadoId: m.empleadoId ?? null,
     },
   });
 }

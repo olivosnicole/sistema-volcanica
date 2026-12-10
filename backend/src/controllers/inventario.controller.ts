@@ -160,11 +160,27 @@ export const crearMovimiento = async (req: Request, res: Response) => {
   try {
     const mov = await prisma.$transaction(async (tx) => {
       const stock = await obtenerStock(tx);
+      // Empleado que hizo el trabajo: el indicado, o el vinculado al usuario que registra.
+      // El operario solo puede registrar a su propio nombre.
+      let empleado = null as null | { id: number; nombre: string };
+      const propio = req.usuario && req.usuario.id > 0
+        ? await tx.empleado.findUnique({ where: { usuarioId: req.usuario.id }, select: { id: true, nombre: true } })
+        : null;
+      if (req.usuario?.rol === 'OPERARIO') {
+        empleado = propio;
+      } else if (req.body.empleadoId) {
+        const e = await tx.empleado.findUnique({ where: { id: Number(req.body.empleadoId) } });
+        if (!e || !e.activo) throw new ReglaNegocioError('El empleado seleccionado no existe o está inactivo');
+        empleado = { id: e.id, nombre: e.nombre };
+      } else {
+        empleado = propio;
+      }
       const base = {
         nota: nota || null,
-        // Si no se indica, el responsable es quien registra
-        responsable: responsable || req.usuario?.nombre || null,
+        // Si no se indica, el responsable es el empleado o quien registra
+        responsable: empleado?.nombre || responsable || req.usuario?.nombre || null,
         usuarioId: req.usuario && req.usuario.id > 0 ? req.usuario.id : null,
+        empleadoId: empleado?.id ?? null,
       };
 
       if (tipo === 'AJUSTE') {

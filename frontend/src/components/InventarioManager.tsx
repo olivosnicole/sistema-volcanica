@@ -77,7 +77,7 @@ const FORMULARIOS: Record<TipoManual, { titulo: string; subtitulo: string }> = {
   AJUSTE: { titulo: 'Conteo físico', subtitulo: 'Corrige el stock con lo que hay realmente en planta' },
 };
 
-const formInicial = { cantidad: '', destino: 'VACIOS', estado: 'VACIOS', vacios: '', llenos: '', nota: '', responsable: '' };
+const formInicial = { cantidad: '', destino: 'VACIOS', estado: 'VACIOS', vacios: '', llenos: '', nota: '', responsable: '', empleadoId: '' };
 
 // ---------- Subcomponentes ----------
 
@@ -115,6 +115,14 @@ export default function InventarioManager() {
   const [modal, setModal] = useState<TipoManual | null>(null);
   const [form, setForm] = useState(formInicial);
   const [guardando, setGuardando] = useState(false);
+  // Operarios para atribuir el lavado (base de su pago por producción). El operario no elige: se le atribuye a él.
+  const [operarios, setOperarios] = useState<{ id: number; nombre: string; cargo: string }[]>([]);
+  useEffect(() => {
+    if (esOperario) return;
+    api<{ id: number; nombre: string; cargo: string }[]>('/empleados?activos=1')
+      .then((e) => setOperarios(e.filter((x) => x.cargo !== 'REPARTIDOR')))
+      .catch(() => {});
+  }, [esOperario]);
 
   const cargar = useCallback(async () => {
     try {
@@ -162,6 +170,7 @@ export default function InventarioManager() {
           llenos: Number(form.llenos),
           nota: form.nota.trim() || undefined,
           responsable: form.responsable.trim() || undefined,
+          empleadoId: form.empleadoId ? Number(form.empleadoId) : undefined,
         }),
       });
       toast.success('Movimiento registrado');
@@ -410,9 +419,16 @@ export default function InventarioManager() {
           <Input value={form.nota} onChange={set('nota')} placeholder={modal === 'MERMA' ? 'Ej. bidón rajado' : 'Opcional'} />
         </Field>
 
-        {modal === 'LAVADO' && (
-          <Field label="Operario responsable">
-            <Input value={form.responsable} onChange={set('responsable')} placeholder="Nombre del operario" />
+        {modal === 'LAVADO' && !esOperario && (
+          <Field label="¿Quién lavó?" hint="Se usa para su pago por producción">
+            {operarios.length > 0 ? (
+              <Select value={form.empleadoId} onChange={set('empleadoId')}>
+                <option value="">Sin asignar</option>
+                {operarios.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+              </Select>
+            ) : (
+              <Input value={form.responsable} onChange={set('responsable')} placeholder="Nombre del operario" />
+            )}
           </Field>
         )}
       </Modal>

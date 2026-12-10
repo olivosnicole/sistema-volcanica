@@ -93,6 +93,14 @@ function describir(req: Request): string {
     [/^\/usuarios$/, 'POST', () => `Creó al usuario ${b.email ?? ''} (${b.rol ?? ''})`],
     [/^\/usuarios\/\d+$/, 'PUT', () => `Modificó al usuario #${id}`],
     [/^\/auth\/password$/, 'PUT', () => 'Cambió su contraseña'],
+    [/^\/gastos$/, 'POST', () => `Registró el gasto "${b.descripcion ?? ''}" de S/ ${Number(b.monto ?? 0).toFixed(2)}`],
+    [/^\/gastos\/copiar-fijos$/, 'POST', () => `Copió los gastos fijos al mes ${b.mes ?? ''}`],
+    [/^\/gastos\/\d+$/, 'PUT', () => `Editó el gasto #${id}`],
+    [/^\/gastos\/\d+$/, 'DELETE', () => `Eliminó el gasto #${id}`],
+    [/^\/empleados$/, 'POST', () => `Registró al empleado "${b.nombre ?? ''}"`],
+    [/^\/empleados\/\d+$/, 'PUT', () => `Editó al empleado #${id}`],
+    [/^\/planilla\/pagar$/, 'POST', () => `Pagó la planilla ${b.mes ?? ''} del empleado #${b.empleadoId ?? ''}`],
+    [/^\/planilla\/\d+$/, 'DELETE', () => `Anuló el pago de planilla del empleado #${id}`],
   ];
   for (const [re, metodo, texto] of reglas) if (metodo === m && re.test(p)) return texto();
   return `${m} ${p}`;
