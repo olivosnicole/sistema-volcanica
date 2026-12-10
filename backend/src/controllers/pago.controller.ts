@@ -26,7 +26,8 @@ export const registrarPago = async (req: Request, res: Response): Promise<void> 
         metodoPago,
         numeroOperacion: numeroOperacion || null,
         remitente: remitente || null,
-        origen: origen || 'MANUAL',
+        // Solo la app (con su clave) puede marcar un pago como automático
+        origen: req.usuario?.rol === 'APP' ? 'APP_ANDROID' : (origen === 'APP_ANDROID' || origen === 'PEDIDO' ? 'PANEL_WEB' : origen || 'PANEL_WEB'),
         entregaId: entregaId ? Number(entregaId) : null
       }
     });

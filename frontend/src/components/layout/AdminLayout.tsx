@@ -1,15 +1,27 @@
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Users, LayoutDashboard, Package, Receipt, LogOut, ShoppingCart, type LucideIcon } from 'lucide-react';
-import { Toaster } from 'react-hot-toast';
+import { useState, type FormEvent } from 'react';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Users,
+  LayoutDashboard,
+  Package,
+  Receipt,
+  LogOut,
+  ShoppingCart,
+  UserCog,
+  ScrollText,
+  KeyRound,
+  type LucideIcon,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 import logo from '../../assets/Logo_Volcanica_blue.png';
+import { useAuth, puedeVer, NOMBRE_ROL } from '../../lib/auth';
+import { api } from '../../lib/api';
+import { Modal, Button, Field, Input, iniciales } from '../ui';
 
 type Item = { to: string; label: string; icon: LucideIcon };
 
 const SECCIONES: { titulo: string; items: Item[] }[] = [
-  {
-    titulo: 'General',
-    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }],
-  },
+  { titulo: 'General', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }] },
   {
     titulo: 'Operación',
     items: [
@@ -17,22 +29,84 @@ const SECCIONES: { titulo: string; items: Item[] }[] = [
       { to: '/clientes', label: 'Clientes y Rutas', icon: Users },
     ],
   },
+  { titulo: 'Planta', items: [{ to: '/inventario', label: 'Control de Bidones', icon: Package }] },
+  { titulo: 'Finanzas', items: [{ to: '/caja', label: 'Gastos y Caja', icon: Receipt }] },
   {
-    titulo: 'Planta',
-    items: [{ to: '/inventario', label: 'Control de Bidones', icon: Package }],
-  },
-  {
-    titulo: 'Finanzas',
-    items: [{ to: '/caja', label: 'Gastos y Caja', icon: Receipt }],
+    titulo: 'Administración',
+    items: [
+      { to: '/usuarios', label: 'Usuarios', icon: UserCog },
+      { to: '/bitacora', label: 'Bitácora', icon: ScrollText },
+    ],
   },
 ];
 
 const TODOS = SECCIONES.flatMap((s) => s.items);
 
+function CambiarPassword({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [form, setForm] = useState({ actual: '', nueva: '', repetir: '' });
+  const [guardando, setGuardando] = useState(false);
+
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (form.nueva.length < 8) return toast.error('La nueva contraseña debe tener al menos 8 caracteres');
+    if (form.nueva !== form.repetir) return toast.error('Las contraseñas nuevas no coinciden');
+    setGuardando(true);
+    try {
+      await api('/auth/password', { method: 'PUT', body: JSON.stringify({ actual: form.actual, nueva: form.nueva }) });
+      toast.success('Contraseña actualizada');
+      setForm({ actual: '', nueva: '', repetir: '' });
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo cambiar');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title="Cambiar contraseña"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" form="form-pass" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Button>
+        </>
+      }
+    >
+      <form id="form-pass" onSubmit={guardar} className="space-y-4">
+        <Field label="Contraseña actual">
+          <Input type="password" autoComplete="current-password" value={form.actual} onChange={(e) => setForm({ ...form, actual: e.target.value })} />
+        </Field>
+        <Field label="Nueva contraseña" hint="Mínimo 8 caracteres">
+          <Input type="password" autoComplete="new-password" value={form.nueva} onChange={(e) => setForm({ ...form, nueva: e.target.value })} />
+        </Field>
+        <Field label="Repite la nueva contraseña">
+          <Input type="password" autoComplete="new-password" value={form.repetir} onChange={(e) => setForm({ ...form, repetir: e.target.value })} />
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
 export default function AdminLayout() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { usuario, logout } = useAuth();
+  const [cambiarPass, setCambiarPass] = useState(false);
+
   const actual = TODOS.find((i) => (i.to === '/' ? pathname === '/' : pathname.startsWith(i.to)));
   const hoy = new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const secciones = SECCIONES.map((s) => ({ ...s, items: s.items.filter((i) => puedeVer(usuario?.rol, i.to)) })).filter(
+    (s) => s.items.length > 0
+  );
+
+  const salir = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <div className="flex h-screen bg-slate-50">
@@ -47,7 +121,7 @@ export default function AdminLayout() {
         </div>
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
-          {SECCIONES.map((s) => (
+          {secciones.map((s) => (
             <div key={s.titulo}>
               <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-blue-300/70">{s.titulo}</p>
               <div className="space-y-0.5">
@@ -77,14 +151,25 @@ export default function AdminLayout() {
         </nav>
 
         <div className="border-t border-white/10 p-3">
-          <div className="mb-2 flex items-center gap-3 rounded-lg px-3 py-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-400 text-sm font-bold text-brand-900">JP</div>
+          <div className="mb-1 flex items-center gap-3 rounded-lg px-3 py-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-400 text-sm font-bold text-brand-900">
+              {iniciales(usuario?.nombre ?? '')}
+            </div>
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-semibold">Jefe de Planta</p>
-              <p className="truncate text-xs text-blue-200">Administrador</p>
+              <p className="truncate text-sm font-semibold">{usuario?.nombre}</p>
+              <p className="truncate text-xs text-blue-200">{usuario ? NOMBRE_ROL[usuario.rol] : ''}</p>
             </div>
           </div>
-          <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-blue-100/80 transition-colors hover:bg-white/5 hover:text-white">
+          <button
+            onClick={() => setCambiarPass(true)}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-blue-100/80 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <KeyRound size={18} /> Cambiar contraseña
+          </button>
+          <button
+            onClick={salir}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-blue-100/80 transition-colors hover:bg-white/5 hover:text-white"
+          >
             <LogOut size={18} /> Cerrar sesión
           </button>
         </div>
@@ -108,10 +193,7 @@ export default function AdminLayout() {
         </div>
       </main>
 
-      <Toaster
-        position="top-right"
-        toastOptions={{ style: { borderRadius: '12px', fontSize: '14px' }, success: { iconTheme: { primary: '#059669', secondary: '#fff' } } }}
-      />
+      <CambiarPassword open={cambiarPass} onClose={() => setCambiarPass(false)} />
     </div>
   );
 }

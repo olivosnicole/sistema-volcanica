@@ -152,11 +152,20 @@ export const crearMovimiento = async (req: Request, res: Response) => {
   if (['SALIDA_RUTA', 'ENTREGA', 'RETORNO_RUTA'].includes(tipo)) {
     return res.status(400).json({ error: 'Este movimiento se genera automáticamente desde Gestión de Pedidos' });
   }
+  // El operario solo registra producción y mermas; ingresos y conteos los hace el jefe o el CEO
+  if (req.usuario?.rol === 'OPERARIO' && !['LAVADO', 'MERMA'].includes(tipo)) {
+    return res.status(403).json({ error: 'Tu rol solo puede registrar lavados y mermas' });
+  }
 
   try {
     const mov = await prisma.$transaction(async (tx) => {
       const stock = await obtenerStock(tx);
-      const base = { nota: nota || null, responsable: responsable || null };
+      const base = {
+        nota: nota || null,
+        // Si no se indica, el responsable es quien registra
+        responsable: responsable || req.usuario?.nombre || null,
+        usuarioId: req.usuario && req.usuario.id > 0 ? req.usuario.id : null,
+      };
 
       if (tipo === 'AJUSTE') {
         // Conteo físico: el usuario indica cuántos hay realmente y se registra la diferencia.

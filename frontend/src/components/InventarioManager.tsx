@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import {
   PageHeader,
   Card,
@@ -104,6 +105,7 @@ function FilaHoy({ label, value, icon: Icon }: { label: string; value: number; i
 // ---------- Pantalla ----------
 
 export default function InventarioManager() {
+  const esOperario = useAuth().usuario?.rol === 'OPERARIO';
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
   const [filtroTipo, setFiltroTipo] = useState('');
@@ -210,9 +212,9 @@ export default function InventarioManager() {
         actions={
           <>
             <Button variant="ghost" icon={RefreshCw} onClick={cargar} aria-label="Actualizar" />
-            <Button variant="secondary" icon={PackagePlus} onClick={() => abrir('INGRESO_ENVASES')}>Ingreso</Button>
+            {!esOperario && <Button variant="secondary" icon={PackagePlus} onClick={() => abrir('INGRESO_ENVASES')}>Ingreso</Button>}
             <Button variant="secondary" icon={Trash2} onClick={() => abrir('MERMA')}>Merma</Button>
-            <Button variant="secondary" icon={ClipboardCheck} onClick={() => abrir('AJUSTE')}>Conteo físico</Button>
+            {!esOperario && <Button variant="secondary" icon={ClipboardCheck} onClick={() => abrir('AJUSTE')}>Conteo físico</Button>}
             <Button icon={Sparkles} onClick={() => abrir('LAVADO')}>Registrar lavado</Button>
           </>
         }

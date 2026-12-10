@@ -7,6 +7,8 @@ import pagoRoutes from './routes/pago.routes';
 import pedidoRoutes from './routes/pedido.routes';
 import inventarioRoutes from './routes/inventario.routes';
 import dashboardRoutes from './routes/dashboard.routes';
+import { authRoutes, usuarioRoutes, auditoriaRoutes } from './routes/auth.routes';
+import { requireAuth, requireRol, appOUsuario, auditar } from './middleware/auth';
 
 dotenv.config();
 
@@ -16,12 +18,31 @@ const port = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
-app.use('/api/clientes', clienteRoutes);
-app.use('/api/jornadas', jornadaRoutes);
-app.use('/api/pagos', pagoRoutes);
-app.use('/api/pedidos', pedidoRoutes);
-app.use('/api/inventario', inventarioRoutes);
-app.use('/api/dashboard', dashboardRoutes);
+// ---------- Permisos por rol ----------
+// CEO: todo | JEFE_PLANTA: operación diaria | OPERARIO: solo Control de Bidones
+const gestion = [requireAuth, requireRol('CEO', 'JEFE_PLANTA'), auditar];
+const soloCeo = [requireAuth, requireRol('CEO'), auditar];
+const todos = [requireAuth, requireRol('CEO', 'JEFE_PLANTA', 'OPERARIO'), auditar];
+
+app.use('/api/auth', auditar, authRoutes);
+
+// La app Android registra Yapes con su clave (X-API-KEY); el resto de /pagos exige sesión
+app.use(
+  '/api/pagos',
+  (req, res, next) =>
+    req.method === 'POST' && req.path === '/'
+      ? appOUsuario('CEO', 'JEFE_PLANTA')(req, res, () => auditar(req, res, next))
+      : requireAuth(req, res, () => requireRol('CEO', 'JEFE_PLANTA')(req, res, () => auditar(req, res, next))),
+  pagoRoutes
+);
+
+app.use('/api/clientes', ...gestion, clienteRoutes);
+app.use('/api/pedidos', ...gestion, pedidoRoutes);
+app.use('/api/jornadas', ...gestion, jornadaRoutes);
+app.use('/api/dashboard', ...gestion, dashboardRoutes);
+app.use('/api/inventario', ...todos, inventarioRoutes); // el controlador limita qué registra el operario
+app.use('/api/usuarios', ...soloCeo, usuarioRoutes);
+app.use('/api/auditoria', ...soloCeo, auditoriaRoutes);
 
 app.listen(port, () => {
   console.log(`Servidor corriendo en http://localhost:${port}`);

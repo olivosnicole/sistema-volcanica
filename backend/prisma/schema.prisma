@@ -7,10 +7,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// CEO: ve todo, gestiona usuarios y revisa la bitácora
+// JEFE_PLANTA: opera el día a día (pedidos, clientes, caja, inventario)
+// OPERARIO: registra la producción de planta (lavado, mermas)
 enum Rol {
+  CEO
   JEFE_PLANTA
-  REPARTIDOR
-  CAJA       // Agregado para el usuario de Recepción
+  OPERARIO
 }
 
 enum EstadoJornada {
@@ -19,13 +22,35 @@ enum EstadoJornada {
 }
 
 model Usuario {
-  id       Int       @id @default(autoincrement())
-  nombre   String
-  email    String    @unique
-  password String
-  rol      Rol       @default(REPARTIDOR)
-  activo   Boolean   @default(true)
-  jornadas Jornada[]
+  id           Int       @id @default(autoincrement())
+  nombre       String
+  email        String    @unique
+  password     String    // hash bcrypt, nunca texto plano
+  rol          Rol       @default(OPERARIO)
+  activo       Boolean   @default(true)
+  creadoEn     DateTime  @default(now())
+  ultimoAcceso DateTime?
+
+  jornadas     Jornada[]
+  movimientos  MovimientoInventario[]
+  auditorias   Auditoria[]
+}
+
+// BITÁCORA: cada acción que modifica datos queda registrada (quién, qué, cuándo)
+model Auditoria {
+  id            Int      @id @default(autoincrement())
+  fecha         DateTime @default(now())
+  usuarioId     Int?
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+  usuarioNombre String   // se guarda el nombre por si el usuario se elimina después
+  rol           String
+  accion        String   // texto legible, ej. "Envió pedido #12 a ruta"
+  metodo        String   // POST, PUT, DELETE
+  ruta          String
+  ip            String?
+
+  @@index([fecha])
+  @@index([usuarioId])
 }
 
 model Ruta {
@@ -104,6 +129,10 @@ model MovimientoInventario {
 
   pedidoId     Int?
   pedido       Pedido?  @relation(fields: [pedidoId], references: [id])
+
+  // Usuario que registró el movimiento (base para la planilla por producción)
+  usuarioId    Int?
+  usuario      Usuario? @relation(fields: [usuarioId], references: [id])
 
   @@index([fecha])
   @@index([tipo])
