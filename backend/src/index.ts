@@ -4,7 +4,14 @@ import dotenv from 'dotenv';
 import clienteRoutes from './routes/cliente.routes';
 import jornadaRoutes from './routes/jornada.routes';
 import pagoRoutes from './routes/pago.routes';
-import pedidoRoutes from './routes/pedido.routes'
+import pedidoRoutes from './routes/pedido.routes';
+import inventarioRoutes from './routes/inventario.routes';
+import dashboardRoutes from './routes/dashboard.routes';
+import { authRoutes, usuarioRoutes, auditoriaRoutes } from './routes/auth.routes';
+import { gastoRoutes, empleadoRoutes, planillaRoutes, finanzasRoutes } from './routes/finanzas.routes';
+import reportesRoutes from './routes/reportes.routes';
+import pagoPublicoRoutes from './routes/pagoPublico.routes';
+import { requireAuth, requireRol, appOUsuario, auditar } from './middleware/auth';
 
 dotenv.config();
 
@@ -14,13 +21,41 @@ const port = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
-app.use('/api/clientes', clienteRoutes);
-app.use('/api/jornadas', jornadaRoutes);
-app.use('/api/pagos', pagoRoutes);
-app.use('/api/pedidos', pedidoRoutes);
+// ---------- Permisos por rol ----------
+// CEO: todo | JEFE_PLANTA: operación diaria | OPERARIO: solo Control de Bidones
+const gestion = [requireAuth, requireRol('CEO', 'JEFE_PLANTA'), auditar];
+const soloCeo = [requireAuth, requireRol('CEO'), auditar];
+const todos = [requireAuth, requireRol('CEO', 'JEFE_PLANTA', 'OPERARIO'), auditar];
+
+app.use('/api/auth', auditar, authRoutes);
+// Pasarela: página pública de pago del cliente (sin sesión, acceso por token del link)
+app.use('/api/pago-publico', pagoPublicoRoutes);
+
+// La app Android registra Yapes con su clave (X-API-KEY); el resto de /pagos exige sesión
+app.use(
+  '/api/pagos',
+  (req, res, next) =>
+    req.method === 'POST' && req.path === '/'
+      ? appOUsuario('CEO', 'JEFE_PLANTA')(req, res, () => auditar(req, res, next))
+      : requireAuth(req, res, () => requireRol('CEO', 'JEFE_PLANTA')(req, res, () => auditar(req, res, next))),
+  pagoRoutes
+);
+
+app.use('/api/clientes', ...gestion, clienteRoutes);
+app.use('/api/pedidos', ...gestion, pedidoRoutes);
+app.use('/api/jornadas', ...gestion, jornadaRoutes);
+app.use('/api/dashboard', ...gestion, dashboardRoutes);
+app.use('/api/inventario', ...todos, inventarioRoutes); // el controlador limita qué registra el operario
+app.use('/api/usuarios', ...soloCeo, usuarioRoutes);
+// Finanzas: cada router aplica su propio control de rol
+app.use('/api/gastos', requireAuth, auditar, gastoRoutes);
+app.use('/api/empleados', requireAuth, auditar, empleadoRoutes);
+app.use('/api/planilla', requireAuth, auditar, planillaRoutes);
+app.use('/api/finanzas', requireAuth, auditar, finanzasRoutes);
+// Reportes PDF/Excel: el router valida el rol según el tipo de reporte
+app.use('/api/reportes', requireAuth, reportesRoutes);
+app.use('/api/auditoria', ...soloCeo, auditoriaRoutes);
 
 app.listen(port, () => {
   console.log(`Servidor corriendo en http://localhost:${port}`);
-
-app.use('/api/pedidos', pedidoRoutes)
 });

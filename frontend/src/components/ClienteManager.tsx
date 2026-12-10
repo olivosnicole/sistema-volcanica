@@ -1,6 +1,24 @@
-import { useState, useEffect, type FormEvent } from 'react';
-import { Search, Plus, Edit2, Trash2, X } from 'lucide-react';
+import { useState, useEffect, useMemo, type FormEvent } from 'react';
+import { Plus, Edit2, Trash2, Users, Home, Building2, PackageOpen, MapPin, Phone } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { api } from '../lib/api';
+import {
+  PageHeader,
+  Card,
+  StatCard,
+  Badge,
+  Button,
+  IconButton,
+  Modal,
+  ConfirmDialog,
+  Field,
+  Input,
+  Segmented,
+  SearchInput,
+  Avatar,
+  EmptyState,
+  Skeleton,
+} from './ui';
 
 interface Cliente {
   id: number;
@@ -8,231 +26,253 @@ interface Cliente {
   direccion: string;
   telefono: string;
   tipo: string;
+  bidonesPrestados: number;
 }
+
+type Filtro = 'Todos' | 'Hogar' | 'Empresa';
+const formVacio = { nombre: '', direccion: '', telefono: '', tipo: 'Hogar' };
 
 export default function ClienteManager() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
-  const [form, setForm] = useState({ nombre: '', direccion: '', telefono: '', tipo: '' });
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [busqueda, setBusqueda] = useState('');
+  const [filtro, setFiltro] = useState<Filtro>('Todos');
 
-  const fetchClientes = async () => {
+  const [modalAbierto, setModalAbierto] = useState(false);
+  const [form, setForm] = useState(formVacio);
+  const [editandoId, setEditandoId] = useState<number | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [aEliminar, setAEliminar] = useState<Cliente | null>(null);
+
+  const cargar = async () => {
     try {
-      const res = await fetch('http://localhost:3000/api/clientes');
-      const data = await res.json();
-      
-      // Validación estricta: solo establecer si es un arreglo
-      if (Array.isArray(data)) {
-        setClientes(data);
-      } else {
-        console.error("La API no devolvió un arreglo:", data);
-        setClientes([]); 
-      }
-    } catch (err) {
-      toast.error('Error al cargar la base de datos');
-      setClientes([]); // Asegurar un arreglo vacío en caso de error de red
+      const data = await api<Cliente[]>('/clientes');
+      setClientes(Array.isArray(data) ? data : []);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Error al cargar clientes');
+    } finally {
+      setCargando(false);
     }
   };
 
   useEffect(() => {
-    fetchClientes();
+    cargar();
   }, []);
 
-  const openModal = (cliente?: Cliente) => {
-    if (cliente) {
-      setForm({ nombre: cliente.nombre, direccion: cliente.direccion, telefono: cliente.telefono, tipo: cliente.tipo });
-      setEditingId(cliente.id);
-    } else {
-      setForm({ nombre: '', direccion: '', telefono: '', tipo: '' });
-      setEditingId(null);
-    }
-    setIsModalOpen(true);
+  const abrirModal = (c?: Cliente) => {
+    setForm(c ? { nombre: c.nombre, direccion: c.direccion, telefono: c.telefono, tipo: c.tipo } : formVacio);
+    setEditandoId(c?.id ?? null);
+    setModalAbierto(true);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const guardar = async (e: FormEvent) => {
     e.preventDefault();
-    
-    if (!form.nombre || !form.direccion || !form.telefono || !form.tipo) {
-      toast.error('Todos los campos son obligatorios');
+    if (!form.nombre.trim() || !form.direccion.trim() || !form.telefono.trim()) {
+      toast.error('Completa nombre, dirección y teléfono');
       return;
     }
-
-    const url = editingId 
-      ? `http://localhost:3000/api/clientes/${editingId}` 
-      : 'http://localhost:3000/api/clientes';
-    const method = editingId ? 'PUT' : 'POST';
-
+    setGuardando(true);
     try {
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form)
+      await api(editandoId ? `/clientes/${editandoId}` : '/clientes', {
+        method: editandoId ? 'PUT' : 'POST',
+        body: JSON.stringify(form),
       });
-
-      if (res.ok) {
-        toast.success(editingId ? 'Cliente actualizado' : 'Cliente registrado exitosamente');
-        setIsModalOpen(false);
-        fetchClientes();
-      } else {
-        toast.error('Error en la operación');
-      }
-    } catch (error) {
-      toast.error('Error de conexión con el servidor');
+      toast.success(editandoId ? 'Cliente actualizado' : 'Cliente registrado');
+      setModalAbierto(false);
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Error en la operación');
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm('¿Estás seguro de dar de baja a este cliente?')) return;
-    
+  const eliminar = async () => {
+    if (!aEliminar) return;
     try {
-      const res = await fetch(`http://localhost:3000/api/clientes/${id}`, {
-        method: 'DELETE'
-      });
-
-      if (res.ok) {
-        toast.success('Cliente dado de baja');
-        fetchClientes();
-      } else {
-        toast.error('Error al eliminar');
-      }
-    } catch (error) {
-      toast.error('Error de conexión');
+      await api(`/clientes/${aEliminar.id}`, { method: 'DELETE' });
+      toast.success('Cliente dado de baja');
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Error al dar de baja', { duration: 6000 });
+    } finally {
+      setAEliminar(null);
     }
   };
 
-  // Aplicar Optional Chaining para proteger el método .toLowerCase() y asegurar el arreglo
-  const filteredClientes = (clientes || []).filter(cli => 
-    cli?.nombre?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return clientes.filter(
+      (c) =>
+        (filtro === 'Todos' || c.tipo === filtro) &&
+        (!q || c.nombre.toLowerCase().includes(q) || c.telefono.includes(q) || c.direccion.toLowerCase().includes(q))
+    );
+  }, [clientes, busqueda, filtro]);
+
+  const hogares = clientes.filter((c) => c.tipo === 'Hogar').length;
+  const empresas = clientes.filter((c) => c.tipo === 'Empresa').length;
+  const conDeuda = clientes.filter((c) => c.bidonesPrestados > 0);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-800">Gestión de Clientes</h2>
-          <p className="text-sm text-gray-500 mt-1">Administra hogares, empresas y rutas asignadas</p>
-        </div>
-        <button 
-          onClick={() => openModal()}
-          className="flex items-center gap-2 bg-blue-800 text-white px-5 py-2.5 rounded-lg hover:bg-blue-900 transition-colors font-medium shadow-sm"
-        >
-          <Plus size={20} /> Nuevo Cliente
-        </button>
-      </div>
+      <PageHeader
+        title="Clientes y Rutas"
+        subtitle="Hogares y empresas a los que se reparte"
+        icon={Users}
+        actions={<Button icon={Plus} onClick={() => abrirModal()}>Nuevo cliente</Button>}
+      />
 
-      <div className="relative">
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Search size={18} className="text-gray-400" />
-        </div>
-        <input
-          type="text"
-          placeholder="Buscar cliente por nombre..."
-          className="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent shadow-sm"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Clientes activos" value={clientes.length} icon={Users} tone="brand" />
+        <StatCard label="Hogares" value={hogares} icon={Home} tone="green" />
+        <StatCard label="Empresas" value={empresas} icon={Building2} tone="violet" />
+        <StatCard
+          label="Deben envases"
+          value={conDeuda.length}
+          hint={`${conDeuda.reduce((s, c) => s + c.bidonesPrestados, 0)} envases prestados en total`}
+          icon={PackageOpen}
+          tone="amber"
         />
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-50 text-gray-600 text-sm border-b border-gray-200">
-                <th className="p-4 font-semibold">ID</th>
-                <th className="p-4 font-semibold">Nombre del Cliente</th>
-                <th className="p-4 font-semibold">Dirección de Ruta</th>
-                <th className="p-4 font-semibold">Contacto</th>
-                <th className="p-4 font-semibold">Tipo</th>
-                <th className="p-4 font-semibold text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {filteredClientes?.map(cli => (
-                <tr key={cli.id} className="hover:bg-gray-50 transition-colors text-sm text-gray-700">
-                  <td className="p-4 font-medium text-gray-900">#{cli.id}</td>
-                  <td className="p-4 font-medium">{cli.nombre}</td>
-                  <td className="p-4 text-gray-500">{cli.direccion}</td>
-                  <td className="p-4">{cli.telefono}</td>
-                  <td className="p-4">
-                    <span className={`px-3 py-1 rounded-full text-xs font-semibold ${cli.tipo === 'Empresa' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800'}`}>
-                      {cli.tipo}
-                    </span>
-                  </td>
-                  <td className="p-4 flex justify-end gap-2">
-                    <button onClick={() => openModal(cli)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
-                      <Edit2 size={16} />
-                    </button>
-                    <button onClick={() => handleDelete(cli.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {filteredClientes?.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center text-gray-500">
-                    No se encontraron clientes registrados.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-in fade-in zoom-in duration-200">
-            <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-              <h3 className="font-bold text-lg text-gray-800">
-                {editingId ? 'Editar Cliente' : 'Registrar Nuevo Cliente'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <X size={20} />
-              </button>
-            </div>
-            
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nombre o Razón Social</label>
-                <input type="text" className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-800 focus:border-transparent outline-none"
-                  value={form.nombre} onChange={e => setForm({...form, nombre: e.target.value})} />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Dirección de Entrega</label>
-                <input type="text" className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-800 focus:border-transparent outline-none"
-                  value={form.direccion} onChange={e => setForm({...form, direccion: e.target.value})} />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Teléfono</label>
-                  <input type="text" className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-800 focus:border-transparent outline-none"
-                    value={form.telefono} onChange={e => setForm({...form, telefono: e.target.value})} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Tipo de Cliente</label>
-                  <select className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-800 focus:border-transparent outline-none bg-white"
-                    value={form.tipo} onChange={e => setForm({...form, tipo: e.target.value})}>
-                    <option value="">Seleccionar...</option>
-                    <option value="Hogar">Hogar</option>
-                    <option value="Empresa">Empresa</option>
-                  </select>
-                </div>
-              </div>
-              
-              <div className="pt-4 flex gap-3">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors">
-                  Cancelar
-                </button>
-                <button type="submit" className="flex-1 px-4 py-2.5 bg-blue-800 text-white rounded-lg hover:bg-blue-900 font-medium transition-colors shadow-sm">
-                  {editingId ? 'Actualizar Datos' : 'Guardar Cliente'}
-                </button>
-              </div>
-            </form>
+      <Card bodyClassName="p-0">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center md:justify-between">
+          <div className="w-full md:max-w-sm">
+            <SearchInput placeholder="Buscar por nombre, teléfono o dirección…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
           </div>
+          <Segmented<Filtro>
+            value={filtro}
+            onChange={setFiltro}
+            options={[
+              { value: 'Todos', label: `Todos (${clientes.length})` },
+              { value: 'Hogar', label: `Hogar (${hogares})` },
+              { value: 'Empresa', label: `Empresa (${empresas})` },
+            ]}
+          />
         </div>
-      )}
+
+        {cargando ? (
+          <div className="space-y-2 p-4">
+            {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}
+          </div>
+        ) : filtrados.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title={clientes.length === 0 ? 'Aún no hay clientes' : 'Sin resultados'}
+            text={clientes.length === 0 ? 'Registra tu primer cliente con el botón "Nuevo cliente".' : 'Prueba con otro nombre o filtro.'}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-5 py-3 font-medium">Cliente</th>
+                  <th className="px-3 py-3 font-medium">Dirección</th>
+                  <th className="px-3 py-3 font-medium">Teléfono</th>
+                  <th className="px-3 py-3 font-medium">Tipo</th>
+                  <th className="px-3 py-3 text-center font-medium">Envases</th>
+                  <th className="px-5 py-3 text-right font-medium">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtrados.map((c) => (
+                  <tr key={c.id} className="group hover:bg-slate-50">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar nombre={c.nombre} tone={c.tipo === 'Empresa' ? 'violet' : 'green'} />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold capitalize text-slate-800">{c.nombre}</p>
+                          <p className="text-xs text-slate-400">#{c.id}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="max-w-xs px-3 py-3 text-slate-600">
+                      <span className="flex items-center gap-1.5">
+                        <MapPin size={14} className="shrink-0 text-slate-300" />
+                        <span className="truncate">{c.direccion}</span>
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-slate-600">
+                      <span className="flex items-center gap-1.5">
+                        <Phone size={14} className="text-slate-300" />
+                        {c.telefono}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3">
+                      <Badge tone={c.tipo === 'Empresa' ? 'violet' : 'green'}>{c.tipo}</Badge>
+                    </td>
+                    <td className="px-3 py-3 text-center">
+                      {c.bidonesPrestados > 0 ? (
+                        <Badge tone="amber">Debe {c.bidonesPrestados}</Badge>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex justify-end gap-1">
+                        <IconButton icon={Edit2} label="Editar cliente" tone="brand" onClick={() => abrirModal(c)} />
+                        <IconButton icon={Trash2} label="Dar de baja" tone="red" onClick={() => setAEliminar(c)} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        open={modalAbierto}
+        onClose={() => setModalAbierto(false)}
+        title={editandoId ? 'Editar cliente' : 'Nuevo cliente'}
+        subtitle={editandoId ? `Cliente #${editandoId}` : 'Datos para el reparto'}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setModalAbierto(false)}>Cancelar</Button>
+            <Button type="submit" form="form-cliente" disabled={guardando}>
+              {guardando ? 'Guardando…' : editandoId ? 'Guardar cambios' : 'Registrar cliente'}
+            </Button>
+          </>
+        }
+      >
+        <form id="form-cliente" onSubmit={guardar} className="space-y-4">
+          <Field label="Tipo de cliente">
+            <Segmented
+              full
+              value={form.tipo}
+              onChange={(tipo) => setForm({ ...form, tipo })}
+              options={[
+                { value: 'Hogar', label: <><Home size={15} /> Hogar</> },
+                { value: 'Empresa', label: <><Building2 size={15} /> Empresa</> },
+              ]}
+            />
+          </Field>
+          <Field label={form.tipo === 'Empresa' ? 'Razón social' : 'Nombre completo'}>
+            <Input autoFocus value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder={form.tipo === 'Empresa' ? 'Ej. Clínica San Juan' : 'Ej. Rosa Quispe'} />
+          </Field>
+          <Field label="Dirección de entrega">
+            <Input value={form.direccion} onChange={(e) => setForm({ ...form, direccion: e.target.value })} placeholder="Calle, número, referencia" />
+          </Field>
+          <Field label="Teléfono">
+            <Input type="tel" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} placeholder="9 dígitos" />
+          </Field>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={aEliminar !== null}
+        title="Dar de baja al cliente"
+        message={
+          <>
+            <strong className="capitalize">{aEliminar?.nombre}</strong> dejará de aparecer en la lista. Su historial de pedidos y pagos se conserva.
+          </>
+        }
+        confirmLabel="Dar de baja"
+        danger
+        onConfirm={eliminar}
+        onCancel={() => setAEliminar(null)}
+      />
     </div>
   );
 }

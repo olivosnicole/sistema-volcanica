@@ -7,10 +7,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// CEO: ve todo, gestiona usuarios y revisa la bitácora
+// JEFE_PLANTA: opera el día a día (pedidos, clientes, caja, inventario)
+// OPERARIO: registra la producción de planta (lavado, mermas)
 enum Rol {
+  CEO
   JEFE_PLANTA
-  REPARTIDOR
-  CAJA       // Agregado para el usuario de Recepción
+  OPERARIO
 }
 
 enum EstadoJornada {
@@ -19,13 +22,37 @@ enum EstadoJornada {
 }
 
 model Usuario {
-  id       Int       @id @default(autoincrement())
-  nombre   String
-  email    String    @unique
-  password String
-  rol      Rol       @default(REPARTIDOR)
-  activo   Boolean   @default(true)
-  jornadas Jornada[]
+  id           Int       @id @default(autoincrement())
+  nombre       String
+  email        String    @unique
+  password     String    // hash bcrypt, nunca texto plano
+  rol          Rol       @default(OPERARIO)
+  activo       Boolean   @default(true)
+  creadoEn     DateTime  @default(now())
+  ultimoAcceso DateTime?
+
+  jornadas     Jornada[]
+  movimientos  MovimientoInventario[]
+  auditorias   Auditoria[]
+  gastos       Gasto[]
+  empleado     Empleado?
+}
+
+// BITÁCORA: cada acción que modifica datos queda registrada (quién, qué, cuándo)
+model Auditoria {
+  id            Int      @id @default(autoincrement())
+  fecha         DateTime @default(now())
+  usuarioId     Int?
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+  usuarioNombre String   // se guarda el nombre por si el usuario se elimina después
+  rol           String
+  accion        String   // texto legible, ej. "Envió pedido #12 a ruta"
+  metodo        String   // POST, PUT, DELETE
+  ruta          String
+  ip            String?
+
+  @@index([fecha])
+  @@index([usuarioId])
 }
 
 model Ruta {
@@ -79,6 +106,112 @@ model Pedido {
   
   fechaCreacion         DateTime  @default(now())
   fechaCompletado       DateTime?
+
+  // Repartidor que llevó el pedido (base para la planilla por producción)
+  repartidorId          Int?
+  repartidor            Empleado? @relation(fields: [repartidorId], references: [id])
+
+  // Link de pago con tarjeta (pasarela) cuando el cliente paga después de la entrega
+  solicitudPago         SolicitudPago?
+
+  movimientos           MovimientoInventario[]
+}
+
+// KARDEX DE BIDONES
+// Cada fila es un movimiento. El stock actual de cada estado es la SUMA de sus deltas,
+// así todo cambio queda trazado (quién, cuándo, por qué) y nunca se "pisa" un número.
+//   VACIOS  -> bidones sucios en planta, esperando lavado
+//   LLENOS  -> lavados y llenados, listos para despacho
+//   EN_RUTA -> cargados en el vehículo de reparto
+// Los envases que quedan en manos de clientes se llevan en Cliente.bidonesPrestados.
+model MovimientoInventario {
+  id           Int      @id @default(autoincrement())
+  // INGRESO_ENVASES | LAVADO | SALIDA_RUTA | ENTREGA | RETORNO_RUTA | MERMA | AJUSTE
+  tipo         String
+  cantidad     Int
+  deltaVacios  Int      @default(0)
+  deltaLlenos  Int      @default(0)
+  deltaEnRuta  Int      @default(0)
+  nota         String?
+  responsable  String?
+  fecha        DateTime @default(now())
+
+  pedidoId     Int?
+  pedido       Pedido?  @relation(fields: [pedidoId], references: [id])
+
+  // Usuario que registró el movimiento (base para la planilla por producción)
+  usuarioId    Int?
+  usuario      Usuario? @relation(fields: [usuarioId], references: [id])
+
+  // Empleado que hizo el trabajo (ej. quién lavó). Puede no tener usuario en el sistema.
+  empleadoId   Int?
+  empleado     Empleado? @relation(fields: [empleadoId], references: [id])
+
+  @@index([fecha])
+  @@index([tipo])
+}
+
+// ---------- FINANZAS ----------
+
+// Gasto del negocio. "recurrente" marca los gastos fijos que se repiten cada mes (alquiler, luz...)
+model Gasto {
+  id          Int      @id @default(autoincrement())
+  fecha       DateTime
+  // INSUMOS | SERVICIOS | COMBUSTIBLE | MANTENIMIENTO | ALQUILER | ENVASES | IMPUESTOS | OTROS
+  categoria   String
+  descripcion String
+  monto       Decimal  @db.Decimal(10, 2)
+  metodoPago  String   @default("Efectivo")
+  comprobante String?  // N° de boleta o factura
+  recurrente  Boolean  @default(false)
+  creadoEn    DateTime @default(now())
+
+  usuarioId   Int?
+  usuario     Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([fecha])
+}
+
+// Trabajador de planta o reparto. Se paga por producción y/o con un básico.
+model Empleado {
+  id            Int      @id @default(autoincrement())
+  nombre        String
+  dni           String?
+  cargo         String   // OPERARIO | REPARTIDOR | JEFE_PLANTA
+  sueldoBase    Decimal  @default(0) @db.Decimal(10, 2) // básico mensual fijo
+  tarifaLavado  Decimal  @default(0) @db.Decimal(10, 2) // S/ por bidón que él lavó
+  tarifaEntrega Decimal  @default(0) @db.Decimal(10, 2) // S/ por bidón que él entregó
+  tarifaPlanta  Decimal  @default(0) @db.Decimal(10, 2) // S/ por bidón lavado en toda la planta (jefe)
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now())
+
+  // Si el empleado tiene acceso al sistema, su usuario (sus registros se le atribuyen solos)
+  usuarioId     Int?     @unique
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+
+  movimientos   MovimientoInventario[]
+  pedidos       Pedido[]
+  pagos         PagoPlanilla[]
+}
+
+// Planilla cerrada de un empleado en un mes. Guarda los números del momento del cierre.
+model PagoPlanilla {
+  id               Int       @id @default(autoincrement())
+  empleadoId       Int
+  empleado         Empleado  @relation(fields: [empleadoId], references: [id])
+  periodo          String    // "YYYY-MM"
+  lavados          Int       @default(0)
+  entregas         Int       @default(0)
+  lavadosPlanta    Int       @default(0)
+  montoBase        Decimal   @db.Decimal(10, 2)
+  montoProduccion  Decimal   @db.Decimal(10, 2)
+  bonos            Decimal   @default(0) @db.Decimal(10, 2)
+  descuentos       Decimal   @default(0) @db.Decimal(10, 2)
+  total            Decimal   @db.Decimal(10, 2)
+  nota             String?
+  pagadoEn         DateTime  @default(now())
+
+  @@unique([empleadoId, periodo])
 }
 
 model Jornada {
@@ -118,11 +251,35 @@ model RegistroPago {
   numeroOperacion String?  @unique 
   remitente       String?  
   fechaHora       DateTime @default(now())
-  origen          String   @default("MANUAL") // "APP_ANDROID" o "PANEL_WEB"
+  origen          String   @default("MANUAL") // "APP_ANDROID" (Yape detectado), "PANEL_WEB" (ingreso manual), "PEDIDO" (cobro al cerrar un pedido) o "PASARELA" (pago con tarjeta por link)
 
   entregaId       Int?     @unique
   entrega         Entrega? @relation(fields: [entregaId], references: [id])
 
   // NUEVO: Relación inversa para enlazar este pago a un Pedido específico
   pedido          Pedido?
+  solicitudPago   SolicitudPago?
+}
+
+// PASARELA DE PAGO: link que se envía al cliente para pagar un pedido con tarjeta.
+// El token va en la URL pública /pagar/:token (no requiere sesión).
+model SolicitudPago {
+  id          Int       @id @default(autoincrement())
+  token       String    @unique
+  pedidoId    Int       @unique
+  pedido      Pedido    @relation(fields: [pedidoId], references: [id])
+  monto       Decimal   @db.Decimal(10, 2)
+  // PENDIENTE | PROCESANDO | PAGADO | ANULADO
+  estado      String    @default("PENDIENTE")
+  proveedor   String    // CULQI | DEMO
+  cargoId     String?   // id del cargo en la pasarela
+  email       String?   // correo que ingresó el cliente al pagar
+  ultimoError String?
+  intentos    Int       @default(0)
+  creadoEn    DateTime  @default(now())
+  expiraEn    DateTime
+  pagadoEn    DateTime?
+
+  pagoId      Int?      @unique
+  pago        RegistroPago? @relation(fields: [pagoId], references: [id])
 }

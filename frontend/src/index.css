@@ -1,1 +1,59 @@
 @import "tailwindcss";
+
+/*
+ * Tema "Agua clara" de Volcánica (Tailwind v4).
+ * - brand: turquesa (acciones, selección, acentos).
+ * - slate: grises con un leve tinte verde-agua; todas las pantallas usan
+ *   slate-*, así que el cambio de tono se aplica en todo el sistema.
+ */
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  --color-brand-50: #ecfaf8;
+  --color-brand-100: #d2f3ef;
+  --color-brand-200: #a6e6df;
+  --color-brand-300: #6fd3c9;
+  --color-brand-400: #33b9ae;
+  --color-brand-500: #0e9f9a;
+  --color-brand-600: #0b8a84;
+  --color-brand-700: #0a6f6a;
+  --color-brand-800: #0b5753;
+  --color-brand-900: #0a3f3d;
+
+  --color-slate-50: #f4f9f9;
+  --color-slate-100: #e8f1f0;
+  --color-slate-200: #d9e6e4;
+  --color-slate-300: #bccfcc;
+  --color-slate-400: #8ca4a1;
+  --color-slate-500: #627a77;
+  --color-slate-600: #4a605d;
+  --color-slate-700: #374a48;
+  --color-slate-800: #233533;
+  --color-slate-900: #132523;
+  --color-slate-950: #0a1716;
+
+  --color-accent-400: #33b9ae;
+  --color-accent-500: #0e9f9a;
+
+  /* Series de gráficos (validadas para daltonismo y contraste sobre blanco) */
+  --color-serie-1: #0e9f9a;
+  --color-serie-2: #e8692a;
+  --color-serie-3: #4f63d2;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+}
+
+::selection {
+  background: var(--color-brand-100);
+  color: var(--color-brand-900);
+}
+
+/* Oculta la barra de desplazamiento sin quitar el scroll (rueda / táctil) */
+.sin-scroll {
+  scrollbar-width: none;
+}
+.sin-scroll::-webkit-scrollbar {
+  display: none;
+}

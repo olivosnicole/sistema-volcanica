@@ -5,7 +5,8 @@ const prisma = new PrismaClient();
 
 export const getClientes = async (req: Request, res: Response): Promise<void> => {
   try {
-    const clientes = await prisma.cliente.findMany({ 
+    const clientes = await prisma.cliente.findMany({
+      where: { activo: true },
       include: { ruta: true },
       orderBy: { id: 'desc' } // <-- ORDENAR DEL MÁS RECIENTE AL MÁS ANTIGUO
     });
@@ -54,11 +55,21 @@ export const deleteCliente = async (req: Request, res: Response): Promise<void> 
   try {
     const { id } = req.params;
     
-    await prisma.cliente.delete({
-      where: { id: Number(id) }
+    // Baja lógica: se conserva el historial de pedidos y pagos del cliente
+    const activos = await prisma.pedido.count({
+      where: { clienteId: Number(id), estado: { in: ['PENDIENTE', 'EN_RUTA'] } }
     });
-    
-    res.json({ message: 'Cliente eliminado correctamente' });
+    if (activos > 0) {
+      res.status(400).json({ error: 'El cliente tiene pedidos pendientes o en ruta. Complétalos o cancélalos primero.' });
+      return;
+    }
+
+    await prisma.cliente.update({
+      where: { id: Number(id) },
+      data: { activo: false }
+    });
+
+    res.json({ message: 'Cliente dado de baja correctamente' });
   } catch (error) {
     console.error("Error al eliminar cliente:", error);
     res.status(500).json({ error: 'Error interno al eliminar el cliente' });

@@ -26,7 +26,8 @@ export const registrarPago = async (req: Request, res: Response): Promise<void> 
         metodoPago,
         numeroOperacion: numeroOperacion || null,
         remitente: remitente || null,
-        origen: origen || 'MANUAL',
+        // Solo la app (con su clave) puede marcar un pago como automático
+        origen: req.usuario?.rol === 'APP' ? 'APP_ANDROID' : (origen === 'APP_ANDROID' || origen === 'PEDIDO' ? 'PANEL_WEB' : origen || 'PANEL_WEB'),
         entregaId: entregaId ? Number(entregaId) : null
       }
     });
@@ -43,7 +44,8 @@ export const obtenerPagosRecientes = async (req: Request, res: Response): Promis
   try {
     const pagos = await prisma.registroPago.findMany({
       orderBy: { fechaHora: 'desc' },
-      take: 50 // Traemos los últimos 50 para no saturar la vista
+      take: 100, // Últimos 100 para no saturar la vista
+      include: { pedido: { select: { id: true, cliente: { select: { nombre: true } } } } }
     });
     
     res.json(pagos);
