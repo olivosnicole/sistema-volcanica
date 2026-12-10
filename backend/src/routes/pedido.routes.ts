@@ -128,14 +128,38 @@ router.put('/:id/completar', async (req, res) => {
     const precioRecarga = pedidoActual.precioUnitarioRecarga ? Number(pedidoActual.precioUnitarioRecarga) : 10;
     const precioEnvase = pedidoActual.precioUnitarioEnvase ? Number(pedidoActual.precioUnitarioEnvase) : 30;
 
-    // Cálculos de cierre
-    const montoTotal = (cantEntregada * precioRecarga) + (envNuevos * precioEnvase);
+    // Cálculos de cierre (misma fórmula que muestra la pantalla "Finalizar entrega"):
+    // el envase nuevo se cobra a precio de envase y no se cobra además como recarga.
+    const recargasCobradas = cantEntregada - envNuevos;
+    const montoTotal = (recargasCobradas * precioRecarga) + (envNuevos * precioEnvase);
     const envasesDejados = cantEntregada - envNuevos;
     const deudaGenerada = envasesDejados - vacDevueltos;
+    const metodo: string = metodoPago || 'Efectivo';
 
     const resultado = await prisma.$transaction(async (tx) => {
       // Kardex: sale de "en ruta", sobrantes vuelven a llenos, vacíos devueltos entran a planta
       await cerrarEntrega(tx, pedidoActual, cantEntregada, vacDevueltos);
+
+      // Pago: Yape se concilia con el detectado por la app; efectivo/transferencia se registra en Caja
+      let pagoFinalId: number | null = null;
+      if (metodo === 'Yape') {
+        if (!pagoId) throw new ReglaNegocioError('Selecciona el Yape recibido para este pedido');
+        const pago = await tx.registroPago.findUnique({ where: { id: Number(pagoId) }, include: { pedido: true } });
+        if (!pago || !pago.metodoPago.includes('Yape')) throw new ReglaNegocioError('El pago Yape seleccionado no existe');
+        if (pago.pedido) throw new ReglaNegocioError(`Ese Yape ya está asociado al pedido #${pago.pedido.id}`);
+        pagoFinalId = pago.id;
+      } else if (montoTotal > 0) {
+        const cliente = await tx.cliente.findUnique({ where: { id: pedidoActual.clienteId } });
+        const pago = await tx.registroPago.create({
+          data: {
+            monto: montoTotal,
+            metodoPago: metodo,
+            remitente: cliente?.nombre ?? null,
+            origen: 'PEDIDO',
+          },
+        });
+        pagoFinalId = pago.id;
+      }
 
       // A. Actualizar el pedido
       const pedidoCompletado = await tx.pedido.update({
@@ -146,10 +170,9 @@ router.put('/:id/completar', async (req, res) => {
           vaciosDevueltos: vacDevueltos,
           envasesNuevosVendidos: envNuevos,
           montoTotal: montoTotal,
-          metodoPago: metodoPago || 'Efectivo',
+          metodoPago: metodo,
           fechaCompletado: new Date(),
-          // Protegemos el pagoId para que no inserte nulos o indefinidos
-          ...(pagoId ? { pagoId: Number(pagoId) } : {}) 
+          ...(pagoFinalId ? { pagoId: pagoFinalId } : {})
         }
       });
 

@@ -146,7 +146,7 @@ model RegistroPago {
   numeroOperacion String?  @unique 
   remitente       String?  
   fechaHora       DateTime @default(now())
-  origen          String   @default("MANUAL") // "APP_ANDROID" o "PANEL_WEB"
+  origen          String   @default("MANUAL") // "APP_ANDROID" (Yape detectado), "PANEL_WEB" (ingreso manual) o "PEDIDO" (cobro al cerrar un pedido)
 
   entregaId       Int?     @unique
   entrega         Entrega? @relation(fields: [entregaId], references: [id])

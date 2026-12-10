@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react';
-import { Smartphone, Plus, RefreshCw, Wallet, Banknote, Monitor, Link2, Unlink, Receipt } from 'lucide-react';
+import { Smartphone, Plus, RefreshCw, Wallet, Banknote, Monitor, Link2, Unlink, Receipt, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
 import {
@@ -111,7 +111,7 @@ export default function CajaManager() {
     <div className="space-y-6">
       <PageHeader
         title="Gastos y Caja"
-        subtitle="Pagos detectados por la app Yape y cobros registrados manualmente"
+        subtitle="Yapes detectados por la app, cobros de pedidos e ingresos manuales"
         icon={Wallet}
         actions={
           <>
@@ -190,6 +190,10 @@ export default function CajaManager() {
                           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-700">
                             <Smartphone size={14} /> App automática
                           </span>
+                        ) : p.origen === 'PEDIDO' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                            <Truck size={14} /> Cierre de pedido
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                             <Monitor size={14} /> Panel web
@@ -222,7 +226,7 @@ export default function CajaManager() {
         open={modal}
         onClose={() => setModal(false)}
         title="Ingreso manual"
-        subtitle="Cobros que no llegaron por la app (efectivo, transferencia, Yape manual)"
+        subtitle="Solo para cobros fuera de un pedido: los pedidos cerrados ya se registran solos"
         footer={
           <>
             <Button variant="secondary" onClick={() => setModal(false)}>Cancelar</Button>

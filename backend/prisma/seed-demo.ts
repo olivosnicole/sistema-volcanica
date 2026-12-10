@@ -50,25 +50,25 @@ async function main() {
       const entregada = solicitada;
       const nuevos = rnd() < 0.08 ? 1 : 0;
       const precio = empresa ? 9 : 10;
-      const monto = entregada * precio + nuevos * 30;
+      const monto = (entregada - nuevos) * precio + nuevos * 30;
       const yape = rnd() < 0.55;
       const fecha = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), entre(8, 18), entre(0, 59));
 
-      let pagoId: number | undefined;
-      if (yape) {
-        const pago = await prisma.registroPago.create({
-          data: {
-            monto,
-            metodoPago: 'Yape',
-            numeroOperacion: `DEMO-${fecha.getTime()}-${i}`,
-            remitente: cliente.nombre.toUpperCase(),
-            origen: 'APP_ANDROID',
-            fechaHora: fecha,
-          },
-        });
-        pagoId = pago.id;
-        yapes++;
-      }
+      // Yape: lo detecta la app. Efectivo: se registra al cerrar el pedido.
+      const pago = await prisma.registroPago.create({
+        data: yape
+          ? {
+              monto,
+              metodoPago: 'Yape',
+              numeroOperacion: `DEMO-${fecha.getTime()}-${i}`,
+              remitente: cliente.nombre.toUpperCase(),
+              origen: 'APP_ANDROID',
+              fechaHora: fecha,
+            }
+          : { monto, metodoPago: 'Efectivo', remitente: cliente.nombre, origen: 'PEDIDO', fechaHora: fecha },
+      });
+      const pagoId = pago.id;
+      if (yape) yapes++;
 
       await prisma.pedido.create({
         data: {
