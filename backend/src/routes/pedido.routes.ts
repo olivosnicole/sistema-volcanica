@@ -1,5 +1,11 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
+import {
+  ReglaNegocioError,
+  despacharPedido,
+  cerrarEntrega,
+  retornarPedidoCancelado,
+} from '../services/inventario.service';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -56,30 +62,41 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-// CANCELAR PEDIDO
+// CANCELAR PEDIDO (si estaba en ruta, los bidones regresan a planta como llenos)
 router.put('/:id/cancelar', async (req, res) => {
   const { id } = req.params;
   try {
-    await prisma.pedido.update({
-      where: { id: Number(id) },
-      data: { estado: 'CANCELADO' }
+    await prisma.$transaction(async (tx) => {
+      const pedido = await tx.pedido.findUnique({ where: { id: Number(id) } });
+      if (!pedido) throw new ReglaNegocioError('Pedido no encontrado');
+      if (pedido.estado === 'COMPLETADO' || pedido.estado === 'CANCELADO') {
+        throw new ReglaNegocioError(`No se puede cancelar un pedido ${pedido.estado.toLowerCase()}`);
+      }
+      if (pedido.estado === 'EN_RUTA') await retornarPedidoCancelado(tx, pedido);
+      await tx.pedido.update({ where: { id: pedido.id }, data: { estado: 'CANCELADO' } });
     });
     res.json({ message: 'Pedido cancelado' });
   } catch (error) {
+    if (error instanceof ReglaNegocioError) return res.status(400).json({ error: error.message });
     res.status(500).json({ error: 'Error al cancelar el pedido' });
   }
 });
 
-// MOVER A RUTA (Lo usaremos en el siguiente paso)
+// MOVER A RUTA: descuenta los bidones llenos de planta y los pasa a "en ruta"
 router.put('/:id/en-ruta', async (req, res) => {
   const { id } = req.params;
   try {
-    await prisma.pedido.update({
-      where: { id: Number(id) },
-      data: { estado: 'EN_RUTA' }
+    await prisma.$transaction(async (tx) => {
+      const pedido = await tx.pedido.findUnique({ where: { id: Number(id) } });
+      if (!pedido) throw new ReglaNegocioError('Pedido no encontrado');
+      if (pedido.estado !== 'PENDIENTE') throw new ReglaNegocioError('Solo un pedido pendiente puede salir a ruta');
+      await despacharPedido(tx, pedido.id, pedido.cantidadSolicitada);
+      await tx.pedido.update({ where: { id: pedido.id }, data: { estado: 'EN_RUTA' } });
     });
     res.json({ message: 'Pedido en ruta' });
   } catch (error) {
+    if (error instanceof ReglaNegocioError) return res.status(400).json({ error: error.message });
+    console.error(error);
     res.status(500).json({ error: 'Error al mover a ruta' });
   }
 });
@@ -91,11 +108,21 @@ router.put('/:id/completar', async (req, res) => {
   try {
     const pedidoActual = await prisma.pedido.findUnique({ where: { id: Number(id) } });
     if (!pedidoActual) return res.status(404).json({ error: 'Pedido no encontrado' });
+    if (pedidoActual.estado === 'COMPLETADO' || pedidoActual.estado === 'CANCELADO') {
+      return res.status(400).json({ error: `El pedido ya está ${pedidoActual.estado.toLowerCase()}` });
+    }
 
     // PROTECCIÓN MATEMÁTICA: Forzamos a Number y evitamos NaN (Not a Number)
     const cantEntregada = Number(cantidadEntregada) || 0;
     const vacDevueltos = Number(vaciosDevueltos) || 0;
     const envNuevos = Number(envasesNuevosVendidos) || 0;
+
+    if (cantEntregada < 0 || vacDevueltos < 0 || envNuevos < 0) {
+      return res.status(400).json({ error: 'Las cantidades no pueden ser negativas' });
+    }
+    if (envNuevos > cantEntregada) {
+      return res.status(400).json({ error: 'Los envases nuevos vendidos no pueden superar los bidones entregados' });
+    }
 
     // Extraemos los precios manejando los objetos Decimal de Prisma de forma segura
     const precioRecarga = pedidoActual.precioUnitarioRecarga ? Number(pedidoActual.precioUnitarioRecarga) : 10;
@@ -107,6 +134,9 @@ router.put('/:id/completar', async (req, res) => {
     const deudaGenerada = envasesDejados - vacDevueltos;
 
     const resultado = await prisma.$transaction(async (tx) => {
+      // Kardex: sale de "en ruta", sobrantes vuelven a llenos, vacíos devueltos entran a planta
+      await cerrarEntrega(tx, pedidoActual, cantEntregada, vacDevueltos);
+
       // A. Actualizar el pedido
       const pedidoCompletado = await tx.pedido.update({
         where: { id: Number(id) },
@@ -135,6 +165,7 @@ router.put('/:id/completar', async (req, res) => {
         res.json(resultado);
         
     } catch (error: any) {
+        if (error instanceof ReglaNegocioError) return res.status(400).json({ error: error.message });
         console.error("====== ERROR AL COMPLETAR PEDIDO ======");
         console.error(error);
         res.status(500).json({ 

@@ -104,6 +104,7 @@ export default function PedidoManager() {
     try {
       const res = await fetch(`http://localhost:3000/api/pedidos/${id}/cancelar`, { method: 'PUT' });
       if (res.ok) { toast.success('Cancelado'); fetchPedidos(); }
+      else toast.error((await res.json().catch(() => ({}))).error || 'Error al cancelar');
     } catch (error) { toast.error('Error al cancelar'); }
   };
 
@@ -111,7 +112,8 @@ export default function PedidoManager() {
     try {
       const res = await fetch(`http://localhost:3000/api/pedidos/${id}/en-ruta`, { method: 'PUT' });
       if (res.ok) { toast.success('En ruta'); fetchPedidos(); }
-    } catch (error) { toast.error('Error'); }
+      else toast.error((await res.json().catch(() => ({}))).error || 'No se pudo mover a ruta', { duration: 6000 });
+    } catch (error) { toast.error('Error de conexión'); }
   };
 
   const handleGuardarPedido = async () => {
@@ -184,7 +186,7 @@ export default function PedidoManager() {
         setIsCierreModalOpen(false);
         fetchPedidos();
       } else {
-        toast.error('Error al completar el pedido');
+        toast.error((await res.json().catch(() => ({}))).error || 'Error al completar el pedido', { duration: 6000 });
       }
     } catch (error) {
       toast.error('Error de conexión');

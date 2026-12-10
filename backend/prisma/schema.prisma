@@ -79,6 +79,34 @@ model Pedido {
   
   fechaCreacion         DateTime  @default(now())
   fechaCompletado       DateTime?
+
+  movimientos           MovimientoInventario[]
+}
+
+// KARDEX DE BIDONES
+// Cada fila es un movimiento. El stock actual de cada estado es la SUMA de sus deltas,
+// así todo cambio queda trazado (quién, cuándo, por qué) y nunca se "pisa" un número.
+//   VACIOS  -> bidones sucios en planta, esperando lavado
+//   LLENOS  -> lavados y llenados, listos para despacho
+//   EN_RUTA -> cargados en el vehículo de reparto
+// Los envases que quedan en manos de clientes se llevan en Cliente.bidonesPrestados.
+model MovimientoInventario {
+  id           Int      @id @default(autoincrement())
+  // INGRESO_ENVASES | LAVADO | SALIDA_RUTA | ENTREGA | RETORNO_RUTA | MERMA | AJUSTE
+  tipo         String
+  cantidad     Int
+  deltaVacios  Int      @default(0)
+  deltaLlenos  Int      @default(0)
+  deltaEnRuta  Int      @default(0)
+  nota         String?
+  responsable  String?
+  fecha        DateTime @default(now())
+
+  pedidoId     Int?
+  pedido       Pedido?  @relation(fields: [pedidoId], references: [id])
+
+  @@index([fecha])
+  @@index([tipo])
 }
 
 model Jornada {
