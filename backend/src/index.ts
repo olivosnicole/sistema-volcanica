@@ -6,6 +6,7 @@ import jornadaRoutes from './routes/jornada.routes';
 import pagoRoutes from './routes/pago.routes';
 import pedidoRoutes from './routes/pedido.routes';
 import inventarioRoutes from './routes/inventario.routes';
+import dashboardRoutes from './routes/dashboard.routes';
 
 dotenv.config();
 
@@ -20,6 +21,7 @@ app.use('/api/jornadas', jornadaRoutes);
 app.use('/api/pagos', pagoRoutes);
 app.use('/api/pedidos', pedidoRoutes);
 app.use('/api/inventario', inventarioRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 app.listen(port, () => {
   console.log(`Servidor corriendo en http://localhost:${port}`);
