@@ -40,6 +40,10 @@ app.use(
       : requireAuth(req, res, () => requireRol('CEO', 'JEFE_PLANTA')(req, res, () => auditar(req, res, next))),
   pagoRoutes
 );
+// La app Android usa esto para "Probar conexión": confirma que el servidor responde y la clave es válida
+app.get('/api/app/ping', appOUsuario('CEO', 'JEFE_PLANTA'), (_req, res) => {
+  res.json({ ok: true, servidor: 'Volcánica', hora: new Date().toISOString() });
+});
 
 app.use('/api/clientes', ...gestion, clienteRoutes);
 app.use('/api/pedidos', ...gestion, pedidoRoutes);

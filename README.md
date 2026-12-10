@@ -8,7 +8,7 @@ reportes PDF/Excel, usuarios con roles, bitácora y cobro con link de pago.
 | ---------- | -------------------------------------------------- | ----------- |
 | API        | Node.js, Express 5, Prisma 5, PostgreSQL           | `backend/`  |
 | Panel web  | React 19, Vite, Tailwind CSS 4                     | `frontend/` |
-| App Yape   | Android (Kotlin), envía los Yape recibidos a la API | aparte      |
+| App Yape   | Android (Kotlin, Jetpack Compose); envía los Yape recibidos a Caja | `android/`  |
 
 ## Requisitos
 
@@ -90,6 +90,11 @@ Si la API no está en `http://localhost:3000/api`, crea `frontend/.env` con:
 VITE_API_URL=http://mi-servidor:3000/api
 ```
 
+### 5. App Android (opcional)
+
+Instala `android/release/VolcanicaYape-1.0.apk` en el celular que recibe los Yape y
+configúrala con la IP de la PC y la clave `YAPE_APP_KEY`. Detalles en [android/README.md](android/README.md).
+
 ## Usuarios iniciales
 
 Creados por `npm run db:usuarios`. **Cambia las contraseñas al entrar** (menú lateral → Cambiar contraseña).
@@ -146,6 +151,9 @@ backend/
   src/controllers/        lógica de cada módulo
   src/middleware/auth.ts  sesión, roles y bitácora
   src/reportes/           generación de PDF y Excel
+android/
+  app/src/main/java/...   lector de notificaciones Yape, envío y pantalla
+  release/                APK listo para instalar
 frontend/
   src/components/         pantallas
   src/components/ui/      componentes base (botones, tarjetas, modales)

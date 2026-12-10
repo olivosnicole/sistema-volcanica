@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Permite HTTP sin cifrar para usar el servidor en la red local (http://192.168.x.x:3000).
+     En producción el servidor debe usar HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
