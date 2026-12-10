@@ -1,7 +1,7 @@
 // Componentes base del sistema de diseño Volcánica.
 // Usar estos en todas las pantallas para que el estilo sea consistente.
 import { useEffect, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react';
-import { X, type LucideIcon } from 'lucide-react';
+import { X, Search, type LucideIcon } from 'lucide-react';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -170,6 +170,8 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 
 // ---------- Overlays y estados ----------
 
+const TAMANOS = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl' } as const;
+
 export function Modal({
   open,
   onClose,
@@ -177,6 +179,7 @@ export function Modal({
   subtitle,
   children,
   footer,
+  size = 'md',
 }: {
   open: boolean;
   onClose: () => void;
@@ -184,6 +187,7 @@ export function Modal({
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
+  size?: keyof typeof TAMANOS;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -198,7 +202,7 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className={cx('flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl', TAMANOS[size])}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
@@ -210,9 +214,122 @@ export function Modal({
             <X size={18} />
           </button>
         </div>
-        <div className="space-y-4 px-6 py-5">{children}</div>
+        <div className="space-y-4 overflow-y-auto px-6 py-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-6 py-3">{footer}</div>}
       </div>
+    </div>
+  );
+}
+
+// Reemplazo de window.confirm con el estilo del sistema
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = 'Confirmar',
+  danger = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  message: ReactNode;
+  confirmLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onCancel}
+      title={title}
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel}>Volver</Button>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
+        </>
+      }
+    >
+      <p className="text-sm text-slate-600">{message}</p>
+    </Modal>
+  );
+}
+
+// Botón de solo ícono (editar, eliminar, etc.) con texto accesible
+export function IconButton({
+  icon: Icon,
+  label,
+  tone = 'slate',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string; tone?: 'slate' | 'red' | 'brand' }) {
+  const colores = {
+    slate: 'text-slate-400 hover:bg-slate-100 hover:text-slate-700',
+    red: 'text-slate-400 hover:bg-red-50 hover:text-red-600',
+    brand: 'text-slate-400 hover:bg-brand-50 hover:text-brand-700',
+  };
+  return (
+    <button {...props} aria-label={label} title={label} className={cx('rounded-lg p-2 transition-colors', colores[tone], props.className)}>
+      <Icon size={16} />
+    </button>
+  );
+}
+
+// Grupo de botones excluyentes (ej. Hogar / Empresa, Efectivo / Yape)
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  full = false,
+}: {
+  value: T;
+  options: { value: T; label: ReactNode }[];
+  onChange: (v: T) => void;
+  full?: boolean;
+}) {
+  return (
+    <div className={cx('inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5', full && 'flex w-full')} role="group">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cx(
+            'inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+            full && 'flex-1',
+            value === o.value ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-slate-900'
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SearchInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className="relative">
+      <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      <input {...props} className={cx(inputBase, 'pl-9', props.className)} />
+    </div>
+  );
+}
+
+export const iniciales = (nombre: string) =>
+  nombre
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('');
+
+export function Avatar({ nombre, tone = 'brand' }: { nombre: string; tone?: Tono }) {
+  return (
+    <div className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold', TONOS[tone])}>
+      {iniciales(nombre) || '?'}
     </div>
   );
 }
