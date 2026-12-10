@@ -1,11 +1,11 @@
 import { useState } from 'react';
 
 // Barras agrupadas: lavados vs vendidos por día (últimos 7 días).
-// Paleta validada (light): azul #257de0 / naranja #f47230. El naranja queda bajo 3:1
+// Paleta validada (light): azul #0e9f9a / naranja #e8692a. El naranja queda bajo 3:1
 // contra blanco, por eso siempre hay leyenda + tooltip con valores.
 const SERIES = [
-  { key: 'lavados', label: 'Lavados', color: '#257de0' },
-  { key: 'vendidos', label: 'Vendidos (entregados)', color: '#f47230' },
+  { key: 'lavados', label: 'Lavados', color: '#0e9f9a' },
+  { key: 'vendidos', label: 'Vendidos (entregados)', color: '#e8692a' },
 ] as const;
 
 type Punto = { fecha: string; lavados: number; vendidos: number };
@@ -58,7 +58,7 @@ export default function GraficoSemanal({ data }: { data: Punto[] }) {
             const y = yScale(v);
             return (
               <g key={i}>
-                <line x1={M.left} x2={W - M.right} y1={y} y2={y} stroke={i === 0 ? '#cbd5e1' : '#f1f5f9'} />
+                <line x1={M.left} x2={W - M.right} y1={y} y2={y} stroke={i === 0 ? '#bccfcc' : '#e8f1f0'} />
                 <text x={M.left - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[11px]">
                   {v}
                 </text>
@@ -71,7 +71,7 @@ export default function GraficoSemanal({ data }: { data: Punto[] }) {
             const groupW = BAR_W * 2 + GAP;
             return (
               <g key={d.fecha}>
-                {hover === i && <rect x={M.left + bandW * i + 4} y={M.top} width={bandW - 8} height={innerH} rx={6} fill="#f1f5f9" />}
+                {hover === i && <rect x={M.left + bandW * i + 4} y={M.top} width={bandW - 8} height={innerH} rx={6} fill="#f4f9f9" />}
                 {SERIES.map((s, j) => {
                   const v = d[s.key];
                   const y = yScale(v);

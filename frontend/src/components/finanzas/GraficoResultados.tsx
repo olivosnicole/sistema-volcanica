@@ -3,8 +3,8 @@ import { soles, nombreMes } from '../../lib/formato';
 
 // Barras agrupadas por mes: ventas (azul) vs egresos (naranja), un solo eje en soles.
 // Paleta validada del sistema; naranja < 3:1 contra blanco → leyenda y tooltip siempre muestran valores.
-const AZUL = '#257de0';
-const NARANJA = '#f47230';
+const AZUL = '#0e9f9a';
+const NARANJA = '#e8692a';
 
 type Punto = { mes: string; ventas: number; egresos: number; utilidad: number };
 
@@ -41,7 +41,7 @@ export default function GraficoResultados({ serie, seleccionado }: { serie: Punt
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Ventas y egresos de los últimos 6 meses" onMouseLeave={() => setHover(null)}>
           {guias.map((g) => (
             <g key={g}>
-              <line x1={PI} x2={W - PD} y1={y(g)} y2={y(g)} stroke="#e2e8f0" strokeDasharray={g === 0 ? undefined : '3 3'} />
+              <line x1={PI} x2={W - PD} y1={y(g)} y2={y(g)} stroke="#d9e6e4" strokeDasharray={g === 0 ? undefined : '3 3'} />
               <text x={PI - 8} y={y(g)} dy="0.32em" textAnchor="end" className="fill-slate-400 text-[10px] tabular-nums">
                 {g >= 1000 ? `${(g / 1000).toLocaleString('es-PE')}k` : g}
               </text>
@@ -52,7 +52,7 @@ export default function GraficoResultados({ serie, seleccionado }: { serie: Punt
             const activo = hover === null || hover === i;
             return (
               <g key={p.mes} opacity={activo ? 1 : 0.4}>
-                {p.mes === seleccionado && <rect x={PI + ancho * i + 2} y={PS} width={ancho - 4} height={base - PS} rx={6} fill="#f1f5f9" />}
+                {p.mes === seleccionado && <rect x={PI + ancho * i + 2} y={PS} width={ancho - 4} height={base - PS} rx={6} fill="#f4f9f9" />}
                 <path d={barraPath(cx - barra - 1, p.ventas)} fill={AZUL} />
                 <path d={barraPath(cx + 1, p.egresos)} fill={NARANJA} />
                 <text x={cx} y={H - 8} textAnchor="middle" className={`text-[11px] ${p.mes === seleccionado ? 'fill-slate-800 font-semibold' : 'fill-slate-500'}`}>

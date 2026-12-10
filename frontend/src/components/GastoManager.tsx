@@ -240,7 +240,7 @@ export default function GastoManager() {
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 rounded-full bg-slate-100">
-                        <div className="h-1.5 rounded-full bg-[#257de0]" style={{ width: `${(monto / maxCat) * 100}%` }} />
+                        <div className="h-1.5 rounded-full bg-[#0e9f9a]" style={{ width: `${(monto / maxCat) * 100}%` }} />
                       </div>
                     </button>
                   </li>

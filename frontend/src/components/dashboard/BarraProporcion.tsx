@@ -3,7 +3,7 @@ import { useState } from 'react';
 // Barra 100% segmentada (ej. Efectivo vs Yape) con leyenda que muestra monto y %.
 // Paleta categórica validada (light): azul, naranja, aqua — orden fijo, nunca cíclico.
 // Naranja y aqua quedan bajo 3:1 contra blanco: por eso la leyenda siempre muestra los valores.
-export const PALETA = ['#257de0', '#f47230', '#00b894'] as const;
+export const PALETA = ['#0e9f9a', '#e8692a', '#4f63d2'] as const;
 
 type Item = { label: string; valor: number; detalle?: string };
 

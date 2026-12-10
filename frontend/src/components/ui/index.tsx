@@ -22,12 +22,12 @@ export function PageHeader({
     <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 items-center gap-3">
         {Icon && (
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-brand-600 shadow-[0_1px_3px_rgba(10,63,61,0.08)] ring-1 ring-slate-200/70">
             <Icon size={22} />
           </div>
         )}
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h2>
+          <h2 className="text-[26px] font-semibold tracking-tight text-slate-900">{title}</h2>
           {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
         </div>
       </div>
@@ -52,11 +52,11 @@ export function Card({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cx('rounded-2xl border border-slate-200 bg-white shadow-sm', className)}>
+    <section className={cx('rounded-[20px] border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(10,63,61,0.04)]', className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <h3 className="flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-slate-800">
-            {Icon && <Icon size={16} className="text-slate-400" />}
+            {Icon && <Icon size={16} className="text-brand-500" />}
             {title}
           </h3>
           {actions}
@@ -69,6 +69,7 @@ export function Card({
 
 const TONOS = {
   brand: 'bg-brand-50 text-brand-700',
+  solid: 'bg-brand-500 text-white',
   green: 'bg-emerald-50 text-emerald-700',
   amber: 'bg-amber-50 text-amber-700',
   red: 'bg-red-50 text-red-700',
@@ -83,25 +84,33 @@ export function StatCard({
   hint,
   icon: Icon,
   tone = 'brand',
+  destacado = false,
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
   icon?: LucideIcon;
   tone?: Tono;
+  /** Tarjeta principal de la fila: fondo turquesa sólido */
+  destacado?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div
+      className={cx(
+        'rounded-[20px] p-5',
+        destacado ? 'bg-brand-500 text-white shadow-[0_8px_24px_-12px_rgba(14,159,154,0.7)]' : 'border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(10,63,61,0.04)]'
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <p className={cx('text-sm font-medium', destacado ? 'text-white/85' : 'text-slate-500')}>{label}</p>
         {Icon && (
-          <div className={cx('flex h-9 w-9 items-center justify-center rounded-lg', TONOS[tone])}>
+          <div className={cx('flex h-9 w-9 items-center justify-center rounded-xl', destacado ? 'bg-white/20 text-white' : TONOS[tone])}>
             <Icon size={18} />
           </div>
         )}
       </div>
-      <p className="mt-2 text-3xl font-bold tabular-nums tracking-tight text-slate-900">{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+      <p className={cx('mt-2 text-3xl font-semibold tabular-nums tracking-tight', destacado ? 'text-white' : 'text-slate-900')}>{value}</p>
+      {hint && <div className={cx('mt-1 text-xs', destacado ? 'text-white/85' : 'text-slate-500')}>{hint}</div>}
     </div>
   );
 }
@@ -117,8 +126,8 @@ export function Badge({ tone = 'slate', children }: { tone?: Tono; children: Rea
 // ---------- Controles ----------
 
 const VARIANTES = {
-  primary: 'bg-brand-700 text-white hover:bg-brand-800 shadow-sm',
-  secondary: 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-[0_1px_2px_rgba(10,63,61,0.15)]',
+  secondary: 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300 hover:bg-slate-50',
   ghost: 'text-slate-600 hover:bg-slate-100',
   danger: 'bg-red-600 text-white hover:bg-red-700 shadow-sm',
 } as const;
@@ -134,8 +143,8 @@ export function Button({
     <button
       {...props}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2',
+        'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors',
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
         'disabled:cursor-not-allowed disabled:opacity-50',
         VARIANTES[variant],
         className
@@ -158,7 +167,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const inputBase =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100';
+  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputBase, props.className)} />;
@@ -198,11 +207,11 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        className={cx('flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl', TAMANOS[size])}
+        className={cx('flex max-h-[92vh] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-2xl', TAMANOS[size])}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
@@ -210,12 +219,12 @@ export function Modal({
             <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
             {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
           </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Cerrar">
+          <button onClick={onClose} className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Cerrar">
             <X size={18} />
           </button>
         </div>
         <div className="space-y-4 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-6 py-3">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-3">{footer}</div>}
       </div>
     </div>
   );
@@ -270,7 +279,7 @@ export function IconButton({
     brand: 'text-slate-400 hover:bg-brand-50 hover:text-brand-700',
   };
   return (
-    <button {...props} aria-label={label} title={label} className={cx('rounded-lg p-2 transition-colors', colores[tone], props.className)}>
+    <button {...props} aria-label={label} title={label} className={cx('rounded-xl p-2 transition-colors', colores[tone], props.className)}>
       <Icon size={16} />
     </button>
   );
@@ -289,7 +298,7 @@ export function Segmented<T extends string>({
   full?: boolean;
 }) {
   return (
-    <div className={cx('inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5', full && 'flex w-full')} role="group">
+    <div className={cx('inline-flex rounded-xl bg-slate-100 p-1', full && 'flex w-full')} role="group">
       {options.map((o) => (
         <button
           key={o.value}
@@ -297,9 +306,9 @@ export function Segmented<T extends string>({
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+            'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
             full && 'flex-1',
-            value === o.value ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-slate-900'
+            value === o.value ? 'bg-white text-brand-700 shadow-[0_1px_3px_rgba(10,63,61,0.12)]' : 'text-slate-600 hover:text-slate-900'
           )}
         >
           {o.label}
@@ -345,5 +354,5 @@ export function EmptyState({ icon: Icon, title, text }: { icon?: LucideIcon; tit
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cx('animate-pulse rounded-lg bg-slate-200', className)} />;
+  return <div className={cx('animate-pulse rounded-xl bg-slate-200/70', className)} />;
 }

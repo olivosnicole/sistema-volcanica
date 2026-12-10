@@ -53,7 +53,7 @@ export default function ReporteManager() {
     <div className="space-y-6">
       <PageHeader title="Reportes" subtitle="Descarga la información del negocio en PDF o Excel" icon={FileText} />
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 rounded-[20px] border border-slate-200/70 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
         <span className="flex items-center gap-2 text-sm font-medium text-slate-700">
           <CalendarRange size={16} className="text-slate-400" /> Periodo
         </span>
@@ -79,7 +79,7 @@ export default function ReporteManager() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {disponibles.map((r) => (
-          <article key={r.tipo} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+          <article key={r.tipo} className="flex flex-col rounded-[20px] border border-slate-200/70 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
                 <r.icon size={20} />

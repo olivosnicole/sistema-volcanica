@@ -112,7 +112,7 @@ export default function UsuarioManager() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {ROLES.map(({ rol, icon: Icon, tone, desc }) => (
-          <div key={rol} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div key={rol} className="flex gap-3 rounded-[20px] border border-slate-200/70 bg-white p-4 shadow-sm">
             <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${FONDO_ROL[tone]}`}><Icon size={18} /></span>
             <div className="min-w-0">
               <p className="flex items-center gap-2 font-semibold text-slate-800">

@@ -53,17 +53,17 @@ const formatoTarjeta = (v: string) => v.replace(/\D/g, '').slice(0, 16).replace(
 // Marco de la página (fuera del componente para no perder el foco de los inputs al re-renderizar)
 function Marco({ children, culqi }: { children: ReactNode; culqi?: boolean }) {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-brand-800 to-brand-900 px-4 py-8 sm:py-12">
+    <div className="min-h-screen bg-brand-50 px-4 py-8 sm:py-12">
       <div className="mx-auto max-w-md">
-        <div className="mb-6 flex items-center justify-center gap-3 text-white">
-          <img src={logo} alt="" className="h-11 w-11 rounded-xl bg-white object-contain p-1" />
+        <div className="mb-6 flex items-center justify-center gap-3 text-brand-900">
+          <img src={logo} alt="" className="h-11 w-11 rounded-2xl bg-white object-contain p-1 shadow-sm" />
           <div className="leading-tight">
-            <p className="text-lg font-bold">Volcánica</p>
-            <p className="text-xs text-blue-200">Agua de mesa</p>
+            <p className="text-lg font-semibold">Volcánica</p>
+            <p className="text-xs text-brand-700">Agua de mesa</p>
           </div>
         </div>
-        <div className="overflow-hidden rounded-2xl bg-white shadow-xl">{children}</div>
-        <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-blue-200">
+        <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_12px_40px_-16px_rgba(10,63,61,0.25)] ring-1 ring-slate-200/60">{children}</div>
+        <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-brand-700">
           <Lock size={12} /> Pago seguro{culqi ? ' procesado por Culqi' : ''}
         </p>
       </div>
@@ -239,7 +239,7 @@ export default function PagoPublico() {
           <button
             onClick={pagarCulqi}
             disabled={pagando || info.estado === 'PROCESANDO'}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-800 disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-60"
           >
             {pagando ? <Loader2 className="animate-spin" size={18} /> : <CreditCard size={18} />}
             {pagando ? 'Procesando pago…' : `Pagar ${soles(info.monto)} con tarjeta`}
@@ -248,20 +248,20 @@ export default function PagoPublico() {
           <form onSubmit={pagarDemo} className="space-y-3">
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-slate-700">Correo para tu comprobante</span>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100" placeholder="tu@correo.com" autoComplete="email" />
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" placeholder="tu@correo.com" autoComplete="email" />
             </label>
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-slate-700">Número de tarjeta</span>
-              <input inputMode="numeric" required value={tarjeta} onChange={(e) => setTarjeta(formatoTarjeta(e.target.value))} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm tracking-wider focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100" placeholder="4111 1111 1111 1111" autoComplete="off" />
+              <input inputMode="numeric" required value={tarjeta} onChange={(e) => setTarjeta(formatoTarjeta(e.target.value))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-mono text-sm tracking-wider focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" placeholder="4111 1111 1111 1111" autoComplete="off" />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="mb-1 block text-sm font-medium text-slate-700">Vence (MM/AA)</span>
-                <input inputMode="numeric" required value={venc} onChange={(e) => setVenc(e.target.value.replace(/\D/g, '').slice(0, 4).replace(/(\d{2})(?=\d)/, '$1/'))} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100" placeholder="12/29" autoComplete="off" />
+                <input inputMode="numeric" required value={venc} onChange={(e) => setVenc(e.target.value.replace(/\D/g, '').slice(0, 4).replace(/(\d{2})(?=\d)/, '$1/'))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" placeholder="12/29" autoComplete="off" />
               </label>
               <label className="block">
                 <span className="mb-1 block text-sm font-medium text-slate-700">CVV</span>
-                <input inputMode="numeric" required value={cvv} onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 4))} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100" placeholder="123" autoComplete="off" />
+                <input inputMode="numeric" required value={cvv} onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 4))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" placeholder="123" autoComplete="off" />
               </label>
             </div>
             <button type="button" onClick={() => { setTarjeta(formatoTarjeta(info.tarjetasDemo?.aprobada ?? '')); setVenc('12/29'); setCvv('123'); }} className="text-xs font-semibold text-brand-700 hover:underline">
@@ -270,7 +270,7 @@ export default function PagoPublico() {
             <button
               type="submit"
               disabled={pagando || info.estado === 'PROCESANDO'}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-800 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-60"
             >
               {pagando ? <Loader2 className="animate-spin" size={18} /> : <CreditCard size={18} />}
               {pagando ? 'Procesando pago…' : `Pagar ${soles(info.monto)}`}

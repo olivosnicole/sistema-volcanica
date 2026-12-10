@@ -5,11 +5,11 @@ import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import type { Reporte, Columna, Fila } from './datos';
 
-const AZUL = '#1e3a8a';
-const AZUL_CLARO = '#eff4ff';
-const GRIS = '#64748b';
-const GRIS_LINEA = '#e2e8f0';
-const TEXTO = '#0f172a';
+const AZUL = '#0a6f6a'; // turquesa oscuro (tema Agua clara)
+const AZUL_CLARO = '#ecfaf8';
+const GRIS = '#627a77';
+const GRIS_LINEA = '#d9e6e4';
+const TEXTO = '#132523';
 const ROJO = '#dc2626';
 
 const LOGO = path.join(__dirname, '..', '..', 'assets', 'Logo_Volcanica_blue.png');
@@ -115,9 +115,9 @@ export function generarPdf(r: Reporte, usuario: string): Promise<Buffer> {
         doc.rect(izq, y, ancho, ALTO + 2).fillColor(AZUL_CLARO).fill();
         doc.moveTo(izq, y).lineTo(izq + ancho, y).lineWidth(1).strokeColor(AZUL).stroke();
       } else if (estilo === 'seccion') {
-        doc.rect(izq, y, ancho, ALTO).fillColor('#f8fafc').fill();
+        doc.rect(izq, y, ancho, ALTO).fillColor('#f4f9f9').fill();
       } else if (idx % 2 === 1 && !estilo) {
-        doc.rect(izq, y, ancho, ALTO).fillColor('#f8fafc').fill();
+        doc.rect(izq, y, ancho, ALTO).fillColor('#f4f9f9').fill();
       }
       let x = izq;
       r.columnas.forEach((c, i) => {
@@ -200,19 +200,19 @@ export async function generarExcel(r: Reporte, usuario: string): Promise<Buffer>
   // Encabezado
   ws.mergeCells(`A1:${ultimaCol}1`);
   ws.getCell('A1').value = `Volcánica · ${r.titulo}`;
-  ws.getCell('A1').font = { bold: true, size: 15, color: { argb: 'FF1E3A8A' } };
+  ws.getCell('A1').font = { bold: true, size: 15, color: { argb: 'FF0A6F6A' } };
   ws.mergeCells(`A2:${ultimaCol}2`);
   ws.getCell('A2').value = r.periodo;
-  ws.getCell('A2').font = { size: 11, color: { argb: 'FF64748B' } };
+  ws.getCell('A2').font = { size: 11, color: { argb: 'FF627A77' } };
   ws.mergeCells(`A3:${ultimaCol}3`);
   ws.getCell('A3').value = generado(usuario);
-  ws.getCell('A3').font = { size: 9, italic: true, color: { argb: 'FF94A3B8' } };
+  ws.getCell('A3').font = { size: 9, italic: true, color: { argb: 'FF8CA4A1' } };
 
   // Resumen (etiqueta | valor)
   let fila = 5;
   for (const item of r.resumen) {
     ws.getCell(fila, 1).value = item.label;
-    ws.getCell(fila, 1).font = { color: { argb: 'FF64748B' } };
+    ws.getCell(fila, 1).font = { color: { argb: 'FF627A77' } };
     ws.getCell(fila, 2).value = item.valor;
     ws.getCell(fila, 2).font = { bold: true };
     fila++;
@@ -225,7 +225,7 @@ export async function generarExcel(r: Reporte, usuario: string): Promise<Buffer>
     const cell = ws.getCell(fila, i + 1);
     cell.value = c.titulo;
     cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A6F6A' } };
     cell.alignment = { horizontal: esNumerica(c) ? 'right' : 'left', vertical: 'middle' };
   });
   ws.getRow(fila).height = 20;
@@ -249,16 +249,16 @@ export async function generarExcel(r: Reporte, usuario: string): Promise<Buffer>
       if (esNumerica(c)) cell.alignment = { horizontal: 'right' };
       if (f._estilo === 'total' || f._estilo === 'seccion') cell.font = { bold: true };
       if (f._estilo === 'detalle') {
-        cell.font = { color: { argb: 'FF64748B' } };
+        cell.font = { color: { argb: 'FF627A77' } };
         if (i === 0) cell.alignment = { indent: 2 };
       }
       if (f._estilo === 'total') {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF4FF' } };
-        cell.border = { top: { style: 'medium', color: { argb: 'FF1E3A8A' } } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFAF8' } };
+        cell.border = { top: { style: 'medium', color: { argb: 'FF0A6F6A' } } };
       } else if (zebra) {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F9F9' } };
       }
-      if (!f._estilo) cell.border = { bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } } };
+      if (!f._estilo) cell.border = { bottom: { style: 'thin', color: { argb: 'FFD9E6E4' } } };
     });
     fila++;
   };
@@ -282,7 +282,7 @@ export async function generarExcel(r: Reporte, usuario: string): Promise<Buffer>
     for (const nota of r.notas) {
       ws.mergeCells(fila, 1, fila, nCols);
       ws.getCell(fila, 1).value = `• ${nota}`;
-      ws.getCell(fila, 1).font = { size: 9, color: { argb: 'FF64748B' } };
+      ws.getCell(fila, 1).font = { size: 9, color: { argb: 'FF627A77' } };
       ws.getCell(fila, 1).alignment = { wrapText: true };
       fila++;
     }

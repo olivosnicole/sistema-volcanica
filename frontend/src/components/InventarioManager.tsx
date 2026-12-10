@@ -255,7 +255,7 @@ export default function InventarioManager() {
           value={stock.llenos}
           hint={resumen.demandaPendiente > 0 ? `${resumen.demandaPendiente} solicitados en pedidos pendientes` : 'Sin pedidos pendientes'}
           icon={Droplets}
-          tone="brand"
+          destacado
         />
         <StatCard label="En ruta" value={stock.enRuta} hint="Cargados en reparto" icon={Truck} tone="violet" />
         <StatCard label="En clientes" value={stock.enClientes} hint={`Total de envases: ${stock.total}`} icon={Users} tone="green" />

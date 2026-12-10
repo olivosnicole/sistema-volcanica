@@ -486,7 +486,7 @@ export default function PedidoManager() {
       {/* Resumen del día */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {resumen.map((r) => (
-          <div key={r.label} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          <div key={r.label} className="flex items-center gap-3 rounded-[20px] border border-slate-200/70 bg-white px-4 py-3 shadow-sm">
             <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${r.color}`}>
               <r.icon size={19} />
             </div>

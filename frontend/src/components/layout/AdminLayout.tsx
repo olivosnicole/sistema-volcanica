@@ -129,19 +129,19 @@ export default function AdminLayout() {
   return (
     <div className="flex h-screen bg-slate-50">
       {/* Menú lateral */}
-      <aside className="flex w-64 shrink-0 flex-col bg-gradient-to-b from-brand-800 to-brand-900 text-white">
-        <div className="flex items-center gap-3 px-5 py-5">
-          <img src={logo} alt="Volcánica" className="h-11 w-11 rounded-xl bg-white object-contain p-1 shadow" />
+      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200/70 bg-white">
+        <div className="flex items-center gap-3 px-5 pb-4 pt-5">
+          <img src={logo} alt="Volcánica" className="h-11 w-11 rounded-2xl object-contain p-1 ring-1 ring-slate-200/80" />
           <div className="leading-tight">
-            <p className="text-lg font-bold tracking-tight">Volcánica</p>
-            <p className="text-xs text-blue-200">Sistema de gestión</p>
+            <p className="text-lg font-semibold tracking-tight text-slate-900">Volcánica</p>
+            <p className="text-xs text-slate-500">Sistema de gestión</p>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
+        <nav className="sin-scroll flex-1 space-y-5 overflow-y-auto px-3 py-2">
           {secciones.map((s) => (
             <div key={s.titulo}>
-              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-blue-300/70">{s.titulo}</p>
+              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{s.titulo}</p>
               <div className="space-y-0.5">
                 {s.items.map(({ to, label, icon: Icon }) => (
                   <NavLink
@@ -149,15 +149,14 @@ export default function AdminLayout() {
                     to={to}
                     end={to === '/'}
                     className={({ isActive }) =>
-                      `group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                        isActive ? 'bg-white/10 text-white' : 'text-blue-100/80 hover:bg-white/5 hover:text-white'
+                      `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                        isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                       }`
                     }
                   >
                     {({ isActive }) => (
                       <>
-                        {isActive && <span className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-accent-400" />}
-                        <Icon size={18} className={isActive ? 'text-accent-400' : 'text-blue-200/70 group-hover:text-white'} />
+                        <Icon size={18} className={isActive ? 'text-brand-500' : 'text-slate-400 group-hover:text-slate-600'} />
                         {label}
                       </>
                     )}
@@ -168,44 +167,47 @@ export default function AdminLayout() {
           ))}
         </nav>
 
-        <div className="border-t border-white/10 p-3">
-          <div className="mb-1 flex items-center gap-3 rounded-lg px-3 py-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-400 text-sm font-bold text-brand-900">
+        <div className="m-3 rounded-2xl bg-slate-50 p-2">
+          <div className="mb-1 flex items-center gap-3 px-2 py-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-semibold text-white">
               {iniciales(usuario?.nombre ?? '')}
             </div>
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-semibold">{usuario?.nombre}</p>
-              <p className="truncate text-xs text-blue-200">{usuario ? NOMBRE_ROL[usuario.rol] : ''}</p>
+              <p className="truncate text-sm font-semibold text-slate-800">{usuario?.nombre}</p>
+              <p className="truncate text-xs text-slate-500">{usuario ? NOMBRE_ROL[usuario.rol] : ''}</p>
             </div>
           </div>
           <button
             onClick={() => setCambiarPass(true)}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-blue-100/80 transition-colors hover:bg-white/5 hover:text-white"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
           >
-            <KeyRound size={18} /> Cambiar contraseña
+            <KeyRound size={17} className="text-slate-400" /> Cambiar contraseña
           </button>
           <button
             onClick={salir}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-blue-100/80 transition-colors hover:bg-white/5 hover:text-white"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-white hover:text-red-600"
           >
-            <LogOut size={18} /> Cerrar sesión
+            <LogOut size={17} className="text-slate-400" /> Cerrar sesión
           </button>
         </div>
       </aside>
 
       {/* Contenido */}
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-8">
+        <header className="flex h-14 shrink-0 items-center justify-between px-8">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-slate-400">Volcánica</span>
             <span className="text-slate-300">/</span>
             <span className="font-semibold text-slate-800">{actual?.label ?? 'Panel'}</span>
           </div>
-          <span className="inline-block text-sm text-slate-500 first-letter:uppercase">{hoy}</span>
+          <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-sm text-slate-500 ring-1 ring-slate-200/70 first-letter:uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            <span className="first-letter:uppercase">{hoy}</span>
+          </span>
         </header>
 
         <div className="flex-1 overflow-auto">
-          <div className="mx-auto max-w-[1440px] p-6 lg:p-8">
+          <div className="mx-auto max-w-[1440px] px-6 pb-8 pt-2 lg:px-8">
             <Outlet />
           </div>
         </div>

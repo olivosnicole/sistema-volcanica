@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 
 // Ventas diarias (S/): línea 2px + área suave, una sola serie (el título de la tarjeta la nombra).
 // Hover: línea guía vertical + tooltip con ventas y bidones del día.
-const COLOR = '#257de0';
+const COLOR = '#0e9f9a';
 
 type Punto = { fecha: string; ventas: number; bidones: number };
 
@@ -71,7 +71,7 @@ export default function GraficoVentas({ data }: { data: Punto[] }) {
           const v = paso * k;
           return (
             <g key={k}>
-              <line x1={M.left} x2={W - M.right} y1={y(v)} y2={y(v)} stroke={k === 0 ? '#cbd5e1' : '#f1f5f9'} />
+              <line x1={M.left} x2={W - M.right} y1={y(v)} y2={y(v)} stroke={k === 0 ? '#bccfcc' : '#e8f1f0'} />
               <text x={M.left - 8} y={y(v) + 4} textAnchor="end" className="fill-slate-400 text-[11px]">
                 {v >= 1000 ? `${v / 1000}k` : v}
               </text>
@@ -111,7 +111,7 @@ export default function GraficoVentas({ data }: { data: Punto[] }) {
 
         {h && hover !== null && (
           <g pointerEvents="none">
-            <line x1={x(hover)} x2={x(hover)} y1={M.top} y2={M.top + innerH} stroke="#94a3b8" strokeDasharray="3 3" />
+            <line x1={x(hover)} x2={x(hover)} y1={M.top} y2={M.top + innerH} stroke="#8ca4a1" strokeDasharray="3 3" />
             <circle cx={x(hover)} cy={y(h.ventas)} r={5} fill={COLOR} stroke="#fff" strokeWidth={2} />
           </g>
         )}

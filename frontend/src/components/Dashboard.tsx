@@ -75,23 +75,23 @@ function rangoPreset(p: Preset) {
 }
 
 // Colores fijos por categoría (el color sigue a la categoría, no a su ranking)
-const COLOR_METODO: Record<string, string> = { Efectivo: '#257de0', Yape: '#f47230', Transferencia: '#00b894' };
-const COLOR_TIPO: Record<string, string> = { Hogar: '#257de0', Empresa: '#f47230' };
+const COLOR_METODO: Record<string, string> = { Efectivo: '#0e9f9a', Yape: '#e8692a', Transferencia: '#4f63d2' };
+const COLOR_TIPO: Record<string, string> = { Hogar: '#0e9f9a', Empresa: '#e8692a' };
 
 // ---------- Subcomponentes ----------
 
-function Variacion({ v }: { v: number | null }) {
-  if (v === null) return <span className="text-slate-400">Sin datos del periodo anterior</span>;
+function Variacion({ v, claro = false }: { v: number | null; claro?: boolean }) {
+  if (v === null) return <span className={claro ? 'text-white/80' : 'text-slate-400'}>Sin datos del periodo anterior</span>;
   const sube = v >= 0;
   const Icon = sube ? TrendingUp : TrendingDown;
   return (
     <span className="inline-flex items-center gap-1">
-      <span className={`inline-flex items-center gap-0.5 font-semibold ${sube ? 'text-emerald-600' : 'text-red-600'}`}>
+      <span className={`inline-flex items-center gap-0.5 font-semibold ${claro ? 'rounded-md bg-white/20 px-1 text-white' : sube ? 'text-emerald-600' : 'text-red-600'}`}>
         <Icon size={13} />
         {sube ? '+' : ''}
         {v.toFixed(1)}%
       </span>
-      <span className="text-slate-400">vs periodo anterior</span>
+      <span className={claro ? 'text-white/80' : 'text-slate-400'}>vs periodo anterior</span>
     </span>
   );
 }
@@ -113,7 +113,7 @@ function Dato({ label, value, icon: Icon }: { label: string; value: React.ReactN
 const ESTILO_ALERTA = {
   alta: { cls: 'border-red-200 bg-red-50 text-red-800', Icon: AlertTriangle },
   media: { cls: 'border-amber-200 bg-amber-50 text-amber-800', Icon: AlertTriangle },
-  info: { cls: 'border-sky-200 bg-sky-50 text-sky-800', Icon: Info },
+  info: { cls: 'border-brand-200 bg-brand-50 text-brand-800', Icon: Info },
 };
 
 // ---------- Pantalla ----------
@@ -236,7 +236,7 @@ export default function Dashboard() {
 
       {/* KPIs del periodo */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Ventas del periodo" value={soles(kpis.ventas)} hint={<Variacion v={kpis.variacion.ventas} />} icon={Wallet} tone="green" />
+        <StatCard label="Ventas del periodo" value={soles(kpis.ventas)} hint={<Variacion v={kpis.variacion.ventas} claro />} icon={Wallet} destacado />
         <StatCard label="Pedidos completados" value={kpis.pedidos} hint={<Variacion v={kpis.variacion.pedidos} />} icon={ShoppingCart} tone="brand" />
         <StatCard
           label="Bidones vendidos"
