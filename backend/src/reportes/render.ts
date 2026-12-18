@@ -28,7 +28,7 @@ function formatear(v: unknown, c: Columna): string {
     case 'porcentaje': return `${Number(v).toFixed(1)}%`;
     case 'fecha': return new Date(v as Date).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
     case 'fechaHora':
-      return new Date(v as Date).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+      return new Date(v as Date).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     default: return String(v);
   }
 }
@@ -130,7 +130,7 @@ export function generarPdf(r: Reporte, usuario: string): Promise<Buffer> {
           .text(formatear(v, c), x + PAD + sangria, y + 5, {
             width: anchos[i] - PAD * 2 - sangria,
             align: esNumerica(c) ? 'right' : 'left',
-            lineBreak: false,
+            height: 12, // una sola línea: lo que no entra se corta con «…»
             ellipsis: true,
           });
         x += anchos[i];

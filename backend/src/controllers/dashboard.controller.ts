@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { obtenerStock } from '../services/inventario.service';
+import { saldoPedido, ventaPorMetodo } from '../services/cobro.service';
 
 const prisma = new PrismaClient();
 
@@ -26,7 +27,7 @@ type PedidoVenta = {
   montoTotal: unknown;
   cantidadEntregada: number | null;
   envasesNuevosVendidos: number;
-  metodoPago: string | null;
+  pagos: { monto: unknown; metodoPago: string }[];
   fechaCompletado: Date | null;
   cliente: { id: number; nombre: string; tipo: string };
 };
@@ -68,12 +69,12 @@ export const obtenerDashboard = async (req: Request, res: Response) => {
       montoTotal: true,
       cantidadEntregada: true,
       envasesNuevosVendidos: true,
-      metodoPago: true,
+      pagos: { select: { monto: true, metodoPago: true }, orderBy: { id: 'asc' } },
       fechaCompletado: true,
       cliente: { select: { id: true, nombre: true, tipo: true } },
     } as const;
 
-    const [ventasPeriodo, ventasAnterior, estados, yapeSinAsociar, stock, demanda, deudores] = await Promise.all([
+    const [ventasPeriodo, ventasAnterior, estados, yapeSinAsociar, stock, demanda, deudores, ingresos, gastos, planillaPagada, entregados] = await Promise.all([
       prisma.pedido.findMany({
         where: { estado: 'COMPLETADO', fechaCompletado: { gte: desde, lt: finExclusivo } },
         select: seleccion,
@@ -86,7 +87,7 @@ export const obtenerDashboard = async (req: Request, res: Response) => {
       prisma.registroPago.aggregate({
         _count: true,
         _sum: { monto: true },
-        where: { metodoPago: 'Yape', pedido: null },
+        where: { metodoPago: { contains: 'Yape' }, pedidoId: null },
       }),
       obtenerStock(prisma),
       prisma.pedido.aggregate({ _sum: { cantidadSolicitada: true }, where: { estado: 'PENDIENTE' } }),
@@ -94,6 +95,19 @@ export const obtenerDashboard = async (req: Request, res: Response) => {
         _count: true,
         _sum: { bidonesPrestados: true },
         where: { activo: true, bidonesPrestados: { gt: 0 } },
+      }),
+      // Dinero que entró y salió en el periodo. Incluye los Yapes aunque aún no estén asociados a un pedido.
+      prisma.registroPago.groupBy({
+        by: ['metodoPago'],
+        where: { fechaHora: { gte: desde, lt: finExclusivo } },
+        _sum: { monto: true },
+        _count: true,
+      }),
+      prisma.gasto.aggregate({ where: { fecha: { gte: desde, lt: finExclusivo } }, _sum: { monto: true }, _count: true }),
+      prisma.pagoPlanilla.aggregate({ where: { pagadoEn: { gte: desde, lt: finExclusivo } }, _sum: { total: true } }),
+      prisma.pedido.findMany({
+        where: { estado: 'COMPLETADO', montoTotal: { gt: 0 } },
+        select: { estado: true, montoTotal: true, clienteId: true, pagos: { select: { monto: true } } },
       }),
     ]);
 
@@ -134,11 +148,13 @@ export const obtenerDashboard = async (req: Request, res: Response) => {
         }
       }
 
-      const metodo = p.metodoPago || 'Efectivo';
-      const m = metodos.get(metodo) ?? { metodo, monto: 0, pedidos: 0 };
-      m.monto = redondear(m.monto + monto);
-      m.pedidos += 1;
-      metodos.set(metodo, m);
+      // Un pedido mixto suma a cada método solo la parte que se pagó con él
+      for (const [metodo, parte] of ventaPorMetodo(p)) {
+        const m = metodos.get(metodo) ?? { metodo, monto: 0, pedidos: 0 };
+        m.monto = redondear(m.monto + parte);
+        m.pedidos += 1;
+        metodos.set(metodo, m);
+      }
 
       const c = clientes.get(p.cliente.id) ?? { ...p.cliente, monto: 0, bidones: 0 };
       c.monto = redondear(c.monto + monto);
@@ -177,9 +193,22 @@ export const obtenerDashboard = async (req: Request, res: Response) => {
       alertas.push({
         nivel: 'info',
         mensaje: `${deudores._count} cliente(s) deben ${deudores._sum.bidonesPrestados ?? 0} envases en total`,
-        ruta: '/inventario',
+        ruta: '/deudas',
       });
     }
+    const conDeuda = entregados.map((p) => ({ clienteId: p.clienteId, saldo: saldoPedido(p) })).filter((p) => p.saldo > 0);
+    const deudaTotal = redondear(conDeuda.reduce((s, p) => s + p.saldo, 0));
+    if (deudaTotal > 0) {
+      alertas.push({
+        nivel: 'media',
+        mensaje: `${new Set(conDeuda.map((p) => p.clienteId)).size} cliente(s) deben S/ ${deudaTotal.toFixed(2)} de ${conDeuda.length} pedido(s)`,
+        ruta: '/deudas',
+      });
+    }
+
+    const totalIngresos = redondear(ingresos.reduce((s, i) => s + Number(i._sum.monto ?? 0), 0));
+    const totalGastos = redondear(Number(gastos._sum.monto ?? 0));
+    const totalPlanilla = redondear(Number(planillaPagada._sum.total ?? 0));
 
     res.json({
       rango: { desde: claveDia(desde), hasta: claveDia(hasta), dias },
@@ -194,6 +223,17 @@ export const obtenerDashboard = async (req: Request, res: Response) => {
         hoy: { ventas: totalHoy.ventas, pedidos: totalHoy.pedidos, bidones: totalHoy.bidones },
         pendientes: conteo('PENDIENTE'),
         enRuta: conteo('EN_RUTA'),
+      },
+      flujo: {
+        ingresos: totalIngresos,
+        porMetodo: ingresos
+          .map((i) => ({ metodo: i.metodoPago, monto: redondear(Number(i._sum.monto ?? 0)), pagos: i._count }))
+          .sort((a, b) => b.monto - a.monto),
+        gastos: totalGastos,
+        numGastos: gastos._count,
+        planilla: totalPlanilla,
+        egresos: redondear(totalGastos + totalPlanilla),
+        neto: redondear(totalIngresos - totalGastos - totalPlanilla),
       },
       serie: [...serie.values()],
       metodos: [...metodos.values()].sort((a, b) => b.monto - a.monto),

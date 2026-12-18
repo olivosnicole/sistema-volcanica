@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Users,
+  HandCoins,
+  IdCard,
   LayoutDashboard,
   Package,
   Receipt,
@@ -37,6 +39,8 @@ const SECCIONES: { titulo: string; items: Item[] }[] = [
     items: [
       { to: '/pedidos', label: 'Gestión de Pedidos', icon: ShoppingCart },
       { to: '/clientes', label: 'Clientes y Rutas', icon: Users },
+      { to: '/deudas', label: 'Deudas', icon: HandCoins },
+      { to: '/personal', label: 'Personal', icon: IdCard },
     ],
   },
   { titulo: 'Planta', items: [{ to: '/inventario', label: 'Control de Bidones', icon: Package }] },

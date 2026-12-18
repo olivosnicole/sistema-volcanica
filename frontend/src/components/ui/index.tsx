@@ -62,7 +62,8 @@ export function Card({
           {actions}
         </header>
       )}
-      <div className={cx('p-5', bodyClassName)}>{children}</div>
+      {/* p-0: el contenido va de borde a borde y respeta las esquinas de la tarjeta */}
+      <div className={bodyClassName === 'p-0' ? cx('overflow-hidden rounded-b-[19px]', !(title || actions) && 'rounded-t-[19px]') : cx('p-5', bodyClassName)}>{children}</div>
     </section>
   );
 }

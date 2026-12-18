@@ -44,7 +44,7 @@ export const obtenerPagosRecientes = async (req: Request, res: Response): Promis
   try {
     const pagos = await prisma.registroPago.findMany({
       orderBy: { fechaHora: 'desc' },
-      take: 100, // Últimos 100 para no saturar la vista
+      take: 1000, // La pantalla de Caja los muestra por páginas
       include: { pedido: { select: { id: true, cliente: { select: { nombre: true } } } } }
     });
     

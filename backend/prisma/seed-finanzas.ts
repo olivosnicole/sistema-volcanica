@@ -2,7 +2,8 @@
 // repartidores / lavadores a los registros existentes. Solo corre si no hay empleados.
 // Uso:   npx ts-node prisma/seed-finanzas.ts
 //
-// Las tarifas son de EJEMPLO: ajústalas en la pantalla Planilla > Empleados.
+// Operarios y repartidores cobran S/ 40 por día trabajado. El sueldo del jefe es de EJEMPLO:
+// ajústalo en la pantalla Personal.
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -25,11 +26,11 @@ async function main() {
     data: { nombre: 'Jefe de Planta', cargo: 'JEFE_PLANTA', sueldoBase: 1200, tarifaPlanta: 0.2, usuarioId: usuarioJefe?.id ?? null },
   });
   const op1 = await prisma.empleado.create({
-    data: { nombre: 'Operario de Planta', cargo: 'OPERARIO', tarifaLavado: 0.6, usuarioId: usuarioOper?.id ?? null },
+    data: { nombre: 'Operario de Planta', cargo: 'OPERARIO', pagoDiario: 40, usuarioId: usuarioOper?.id ?? null },
   });
-  const op2 = await prisma.empleado.create({ data: { nombre: 'Rosa Quispe', cargo: 'OPERARIO', tarifaLavado: 0.6 } });
-  const rep1 = await prisma.empleado.create({ data: { nombre: 'Carlos Mamani', cargo: 'REPARTIDOR', sueldoBase: 300, tarifaEntrega: 1 } });
-  const rep2 = await prisma.empleado.create({ data: { nombre: 'Luis Huamán', cargo: 'REPARTIDOR', sueldoBase: 300, tarifaEntrega: 1 } });
+  const op2 = await prisma.empleado.create({ data: { nombre: 'Rosa Quispe', cargo: 'OPERARIO', pagoDiario: 40 } });
+  const rep1 = await prisma.empleado.create({ data: { nombre: 'Carlos Mamani', cargo: 'REPARTIDOR', pagoDiario: 40 } });
+  const rep2 = await prisma.empleado.create({ data: { nombre: 'Luis Huamán', cargo: 'REPARTIDOR', pagoDiario: 40 } });
   // Para la demo, los empleados figuran desde hace 2 meses
   const hoy0 = new Date();
   await prisma.empleado.updateMany({ data: { creadoEn: new Date(hoy0.getFullYear(), hoy0.getMonth() - 2, 1) } });
@@ -47,6 +48,20 @@ async function main() {
     await prisma.movimientoInventario.update({ where: { id: m.id }, data: { empleadoId: e.id, responsable: e.nombre } });
   }
   console.log(`Asignados ${pedidos.length} pedidos y ${lavados.length} lavados`);
+
+  // Asistencia: los repartidores, todo día con entregas; los operarios, de lunes a sábado
+  const dias = new Map<string, { empleadoId: number; fecha: Date }>();
+  const anotar = (empleadoId: number, d: Date) => {
+    const fecha = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    dias.set(`${empleadoId}|${fecha.toISOString()}`, { empleadoId, fecha });
+  };
+  const entregados = await prisma.pedido.findMany({ where: { estado: 'COMPLETADO' }, select: { repartidorId: true, fechaCompletado: true } });
+  for (const p of entregados) if (p.repartidorId && p.fechaCompletado) anotar(p.repartidorId, p.fechaCompletado);
+  for (const d = new Date(hoy0.getFullYear(), hoy0.getMonth() - 2, 1); d <= hoy0; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() !== 0) for (const e of [op1, op2]) anotar(e.id, d);
+  }
+  await prisma.asistencia.createMany({ data: [...dias.values()].map((x) => ({ ...x, trabajo: true, marcadoPor: 'Datos demo' })) });
+  console.log(`Asistencias creadas: ${dias.size}`);
 
   // Gastos de los últimos 3 meses (incluido el actual hasta hoy)
   const hoy = new Date();
@@ -72,7 +87,7 @@ async function main() {
     for (const g of gastos) {
       if (g.d > ultimo) continue;
       await prisma.gasto.create({
-        data: { fecha: dia(g.d), categoria: g.categoria, descripcion: g.descripcion, monto: g.monto, recurrente: g.recurrente, metodoPago: g.monto > 300 ? 'Transferencia' : 'Efectivo' },
+        data: { fecha: dia(g.d), categoria: g.categoria, descripcion: g.descripcion, monto: g.monto, recurrente: g.recurrente, empleadoId: g.categoria === 'COMBUSTIBLE' ? (g.d < 15 ? rep1.id : rep2.id) : null, metodoPago: g.monto > 300 ? 'Transferencia' : 'Efectivo' },
       });
       creados++;
     }

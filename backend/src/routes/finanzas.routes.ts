@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireRol } from '../middleware/auth';
+import { listarAsistencia, marcarAsistencia } from '../controllers/asistencia.controller';
 import {
   listarGastos, crearGasto, actualizarGasto, eliminarGasto, copiarFijos,
   listarEmpleados, crearEmpleado, actualizarEmpleado,
@@ -18,11 +19,17 @@ gastoRoutes.post('/copiar-fijos', copiarFijos);
 gastoRoutes.put('/:id', actualizarGasto);
 gastoRoutes.delete('/:id', eliminarGasto);
 
-// Empleados: el jefe puede listarlos (para asignar repartidor o lavador); solo el CEO los edita
+// Personal: el jefe registra operarios y repartidores; los pagos, los jefes y los accesos solo los toca el CEO
 export const empleadoRoutes = Router();
 empleadoRoutes.get('/', requireRol('CEO', 'JEFE_PLANTA'), listarEmpleados);
-empleadoRoutes.post('/', requireRol('CEO'), crearEmpleado);
-empleadoRoutes.put('/:id', requireRol('CEO'), actualizarEmpleado);
+empleadoRoutes.post('/', requireRol('CEO', 'JEFE_PLANTA'), crearEmpleado);
+empleadoRoutes.put('/:id', requireRol('CEO', 'JEFE_PLANTA'), actualizarEmpleado);
+
+// Asistencia diaria (base del pago por día)
+export const asistenciaRoutes = Router();
+asistenciaRoutes.use(requireRol('CEO', 'JEFE_PLANTA'));
+asistenciaRoutes.get('/', listarAsistencia);
+asistenciaRoutes.put('/', marcarAsistencia);
 
 // Planilla y estado de resultados: solo CEO
 export const planillaRoutes = Router();

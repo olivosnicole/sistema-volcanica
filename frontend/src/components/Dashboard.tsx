@@ -18,6 +18,9 @@ import {
   Trophy,
   Building2,
   CreditCard,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Scale,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { PageHeader, Card, StatCard, Badge, Button, Input, EmptyState, Skeleton } from './ui';
@@ -38,6 +41,15 @@ interface DashboardData {
     hoy: { ventas: number; pedidos: number; bidones: number };
     pendientes: number;
     enRuta: number;
+  };
+  flujo: {
+    ingresos: number;
+    porMetodo: { metodo: string; monto: number; pagos: number }[];
+    gastos: number;
+    numGastos: number;
+    planilla: number;
+    egresos: number;
+    neto: number;
   };
   serie: { fecha: string; ventas: number; bidones: number }[];
   metodos: { metodo: string; monto: number; pedidos: number }[];
@@ -75,7 +87,7 @@ function rangoPreset(p: Preset) {
 }
 
 // Colores fijos por categoría (el color sigue a la categoría, no a su ranking)
-const COLOR_METODO: Record<string, string> = { Efectivo: '#0e9f9a', Yape: '#e8692a', Transferencia: '#4f63d2' };
+const COLOR_METODO: Record<string, string> = { Efectivo: '#0e9f9a', Yape: '#e8692a', Transferencia: '#4f63d2', Tarjeta: '#8f2f74', 'Por cobrar': '#c3cecc' };
 const COLOR_TIPO: Record<string, string> = { Hogar: '#0e9f9a', Empresa: '#e8692a' };
 
 // ---------- Subcomponentes ----------
@@ -211,7 +223,7 @@ export default function Dashboard() {
     );
   }
 
-  const { kpis, inventario } = data;
+  const { kpis, inventario, flujo } = data;
   const maxCliente = data.topClientes[0]?.monto || 1;
 
   return (
@@ -258,6 +270,29 @@ export default function Dashboard() {
         <Dato label="Envases nuevos vendidos" value={kpis.envases} icon={Receipt} />
       </Card>
 
+      {/* Dinero que entró y salió (según Caja y Gastos) */}
+      <Card title="Ingresos y egresos" icon={Scale} bodyClassName="grid grid-cols-1 gap-6 p-5 lg:grid-cols-2">
+        <div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Dato label="Ingresos" value={soles(flujo.ingresos)} icon={ArrowDownLeft} />
+            <Dato label="Egresos" value={soles(flujo.egresos)} icon={ArrowUpRight} />
+            <Dato label={flujo.neto < 0 ? 'Faltante' : 'Queda'} value={<span className={flujo.neto < 0 ? 'text-red-600' : 'text-emerald-700'}>{soles(flujo.neto)}</span>} icon={Wallet} />
+          </div>
+          <dl className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-sm">
+            <div className="flex justify-between"><dt className="text-slate-600">Gastos <span className="text-xs text-slate-500">· {flujo.numGastos} registros</span></dt><dd className="font-semibold tabular-nums text-slate-900">{soles(flujo.gastos)}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-600">Planilla pagada</dt><dd className="font-semibold tabular-nums text-slate-900">{soles(flujo.planilla)}</dd></div>
+          </dl>
+        </div>
+        <div>
+          <p className="mb-3 text-sm font-medium text-slate-700">Ingresos por método</p>
+          <BarraProporcion
+            colores={COLOR_METODO}
+            vacio="Sin ingresos en el periodo"
+            items={flujo.porMetodo.map((m) => ({ label: m.metodo, valor: m.monto, detalle: `${m.pagos} ${m.pagos === 1 ? 'pago' : 'pagos'}` }))}
+          />
+        </div>
+      </Card>
+
       {/* Ventas diarias + distribución */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card title="Ventas diarias (S/)" icon={TrendingUp} className="xl:col-span-2">
@@ -265,7 +300,7 @@ export default function Dashboard() {
         </Card>
 
         <div className="space-y-6">
-          <Card title="Métodos de pago" icon={CreditCard}>
+          <Card title="Ventas por método de pago" icon={CreditCard}>
             <BarraProporcion
               colores={COLOR_METODO}
               items={data.metodos.map((m) => ({ label: m.metodo, valor: m.monto, detalle: `${m.pedidos} pedidos` }))}

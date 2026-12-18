@@ -11,6 +11,8 @@ import Login from './components/Login';
 import UsuarioManager from './components/UsuarioManager';
 import Bitacora from './components/Bitacora';
 import GastoManager from './components/GastoManager';
+import PersonalManager from './components/PersonalManager';
+import DeudasManager from './components/DeudasManager';
 import PlanillaManager from './components/PlanillaManager';
 import ResultadosManager from './components/ResultadosManager';
 import ReporteManager from './components/ReporteManager';
@@ -48,6 +50,8 @@ export default function App() {
             <Route index element={<Protegida ruta="/"><Dashboard /></Protegida>} />
             <Route path="pedidos" element={<Protegida ruta="/pedidos"><PedidoManager /></Protegida>} />
             <Route path="clientes" element={<Protegida ruta="/clientes"><ClienteManager /></Protegida>} />
+            <Route path="deudas" element={<Protegida ruta="/deudas"><DeudasManager /></Protegida>} />
+            <Route path="personal" element={<Protegida ruta="/personal"><PersonalManager /></Protegida>} />
             <Route path="inventario" element={<Protegida ruta="/inventario"><InventarioManager /></Protegida>} />
             <Route path="caja" element={<Protegida ruta="/caja"><CajaManager /></Protegida>} />
             <Route path="gastos" element={<Protegida ruta="/gastos"><GastoManager /></Protegida>} />

@@ -3,6 +3,7 @@
 // (con Culqi la tarjeta se tokeniza en el navegador; en modo DEMO solo se aceptan tarjetas de prueba).
 import { Router, Request } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { resumenMetodo } from '../services/cobro.service';
 import { cobrar, llavePublica, PagoRechazado, TARJETAS_DEMO } from '../services/pasarela.service';
 
 const prisma = new PrismaClient();
@@ -36,6 +37,7 @@ router.get('/:token', async (req, res) => {
   res.json({
     estado: s.estado === 'PENDIENTE' && s.expiraEn < new Date() ? 'VENCIDO' : s.estado,
     monto: Number(s.monto),
+    abonado: s.estado === 'PAGADO' ? 0 : Math.max(0, Number(p.montoTotal ?? 0) - Number(s.monto)), // parte ya pagada por otro medio
     pedido: {
       id: p.id,
       cliente: p.cliente.nombre,
@@ -72,7 +74,8 @@ router.post('/:token/pagar', async (req, res) => {
   });
   if (tomado.count === 0) return res.status(409).json({ error: 'El pago ya se está procesando. Recarga la página en unos segundos.' });
 
-  const monto = Number(s.monto);
+  // El monto se lee después del bloqueo: pudo bajar si el cliente abonó una parte por otro medio
+  const monto = Number((await prisma.solicitudPago.findUniqueOrThrow({ where: { id: s.id } })).monto);
   let cargoId: string;
   try {
     cargoId = await cobrar(s.proveedor as 'CULQI' | 'DEMO', {
@@ -100,13 +103,15 @@ router.post('/:token/pagar', async (req, res) => {
           numeroOperacion: cargoId,
           remitente: s.pedido.cliente.nombre,
           origen: 'PASARELA',
+          pedidoId: s.pedidoId,
         },
       });
       await tx.solicitudPago.update({
         where: { id: s.id },
         data: { estado: 'PAGADO', cargoId, email, pagadoEn: new Date(), pagoId: pago.id, ultimoError: null },
       });
-      await tx.pedido.update({ where: { id: s.pedidoId }, data: { pagoId: pago.id, metodoPago: 'Tarjeta' } });
+      const pagos = await tx.registroPago.findMany({ where: { pedidoId: s.pedidoId } });
+      await tx.pedido.update({ where: { id: s.pedidoId }, data: { metodoPago: resumenMetodo(pagos, 'Tarjeta') } });
       await tx.auditoria.create({
         data: {
           usuarioNombre: 'Pasarela de pago',

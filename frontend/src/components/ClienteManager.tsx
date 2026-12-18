@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, type FormEvent } from 'react';
 import { Plus, Edit2, Trash2, Users, Home, Building2, PackageOpen, MapPin, Phone } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
+import DireccionInput, { ubicacionVacia } from './clientes/DireccionInput';
+import { urlMapa } from './pedidos/tipos';
 import {
   PageHeader,
   Card,
@@ -19,6 +21,7 @@ import {
   EmptyState,
   Skeleton,
 } from './ui';
+import { usePaginas } from './ui/Paginacion';
 
 interface Cliente {
   id: number;
@@ -27,10 +30,13 @@ interface Cliente {
   telefono: string;
   tipo: string;
   bidonesPrestados: number;
+  latitud: number | null;
+  longitud: number | null;
+  direccionMapa: string | null;
 }
 
 type Filtro = 'Todos' | 'Hogar' | 'Empresa';
-const formVacio = { nombre: '', direccion: '', telefono: '', tipo: 'Hogar' };
+const formVacio = { nombre: '', telefono: '', tipo: 'Hogar', ...ubicacionVacia };
 
 export default function ClienteManager() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -60,7 +66,7 @@ export default function ClienteManager() {
   }, []);
 
   const abrirModal = (c?: Cliente) => {
-    setForm(c ? { nombre: c.nombre, direccion: c.direccion, telefono: c.telefono, tipo: c.tipo } : formVacio);
+    setForm(c ? { nombre: c.nombre, direccion: c.direccion, telefono: c.telefono, tipo: c.tipo, latitud: c.latitud, longitud: c.longitud, direccionMapa: c.direccionMapa } : formVacio);
     setEditandoId(c?.id ?? null);
     setModalAbierto(true);
   };
@@ -108,6 +114,7 @@ export default function ClienteManager() {
         (!q || c.nombre.toLowerCase().includes(q) || c.telefono.includes(q) || c.direccion.toLowerCase().includes(q))
     );
   }, [clientes, busqueda, filtro]);
+  const { visibles, pie } = usePaginas(filtrados, `${filtro}|${busqueda}`);
 
   const hogares = clientes.filter((c) => c.tipo === 'Hogar').length;
   const empresas = clientes.filter((c) => c.tipo === 'Empresa').length;
@@ -175,7 +182,7 @@ export default function ClienteManager() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtrados.map((c) => (
+                {visibles.map((c) => (
                   <tr key={c.id} className="group hover:bg-slate-50">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
@@ -188,8 +195,12 @@ export default function ClienteManager() {
                     </td>
                     <td className="max-w-xs px-3 py-3 text-slate-600">
                       <span className="flex items-center gap-1.5">
-                        <MapPin size={14} className="shrink-0 text-slate-300" />
-                        <span className="truncate">{c.direccion}</span>
+                        <MapPin size={14} className={`shrink-0 ${c.latitud !== null ? 'text-brand-600' : 'text-slate-300'}`} />
+                        {c.latitud !== null && c.longitud !== null ? (
+                          <a href={urlMapa(c.latitud, c.longitud)} target="_blank" rel="noreferrer" className="truncate hover:text-brand-700 hover:underline" title="Ubicación validada: abrir en el mapa">{c.direccion}</a>
+                        ) : (
+                          <span className="truncate" title="Sin validar en el mapa">{c.direccion}</span>
+                        )}
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 tabular-nums text-slate-600">
@@ -220,6 +231,7 @@ export default function ClienteManager() {
             </table>
           </div>
         )}
+        {pie}
       </Card>
 
       <Modal
@@ -251,9 +263,10 @@ export default function ClienteManager() {
           <Field label={form.tipo === 'Empresa' ? 'Razón social' : 'Nombre completo'}>
             <Input autoFocus value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder={form.tipo === 'Empresa' ? 'Ej. Clínica San Juan' : 'Ej. Rosa Quispe'} />
           </Field>
-          <Field label="Dirección de entrega">
-            <Input value={form.direccion} onChange={(e) => setForm({ ...form, direccion: e.target.value })} placeholder="Calle, número, referencia" />
-          </Field>
+          <div>
+            <span className="mb-1.5 block text-sm font-medium text-slate-700">Dirección de entrega</span>
+            <DireccionInput value={form} onChange={(u) => setForm({ ...form, ...u })} />
+          </div>
           <Field label="Teléfono">
             <Input type="tel" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} placeholder="9 dígitos" />
           </Field>

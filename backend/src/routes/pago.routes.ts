@@ -9,11 +9,11 @@ router.get('/yape-pendientes', async (req, res) => {
   try {
     const pagos = await prisma.registroPago.findMany({
       where: {
-        metodoPago: 'Yape',
-        pedido: null // Solo trae los que están "libres"
+        metodoPago: { contains: 'Yape' },
+        pedidoId: null // Solo trae los que están "libres"
       },
       orderBy: { fechaHora: 'desc' },
-      take: 10 // Trae los últimos 10 para no saturar la lista
+      take: 50 // Los más recientes
     });
     res.json(pagos);
   } catch (error) {

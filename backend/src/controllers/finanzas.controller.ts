@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { PrismaClient, Prisma, Empleado } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -37,6 +37,9 @@ export const mesAnterior = (mes: string, k = 1) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
+// Día local -> medianoche UTC, que es como Prisma guarda las columnas DATE (asistencia)
+const diaUTC = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+
 // "2026-12-05" -> Date local
 function parseFecha(v: unknown): Date | null {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
@@ -56,8 +59,16 @@ export const listarGastos = async (req: Request, res: Response) => {
   const gastos = await prisma.gasto.findMany({
     where: { fecha: { gte: desde, lt: hasta } },
     orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
-    include: { usuario: { select: { nombre: true } } },
+    include: { usuario: { select: { nombre: true } }, empleado: { select: { id: true, nombre: true } } },
   });
+  // Gasolina de cada repartidor en el mes
+  const gasolina = new Map<number | null, { empleadoId: number | null; nombre: string; monto: number; registros: number }>();
+  for (const g of gastos.filter((x) => x.categoria === 'COMBUSTIBLE')) {
+    const x = gasolina.get(g.empleadoId) ?? { empleadoId: g.empleadoId, nombre: g.empleado?.nombre ?? 'Sin repartidor', monto: 0, registros: 0 };
+    x.monto = r2(x.monto + n(g.monto));
+    x.registros += 1;
+    gasolina.set(g.empleadoId, x);
+  }
   const porCategoria: Record<string, number> = {};
   for (const g of gastos) porCategoria[g.categoria] = r2((porCategoria[g.categoria] ?? 0) + n(g.monto));
 
@@ -73,10 +84,11 @@ export const listarGastos = async (req: Request, res: Response) => {
     totalAnterior: r2(n(totalAnterior._sum.monto)),
     fijosMesAnterior: fijosAnterior,
     porCategoria,
+    gasolina: [...gasolina.values()].sort((a, b) => b.monto - a.monto),
   });
 };
 
-function validarGasto(body: Record<string, unknown>) {
+async function validarGasto(body: Record<string, unknown>, empleadoActual?: number | null) {
   const fecha = parseFecha(body.fecha);
   const monto = Number(body.monto);
   const categoria = String(body.categoria ?? '');
@@ -85,9 +97,19 @@ function validarGasto(body: Record<string, unknown>) {
   if (!CATEGORIAS_GASTO.includes(categoria as (typeof CATEGORIAS_GASTO)[number])) return { error: 'Categoría inválida' };
   if (!descripcion) return { error: 'Describe el gasto' };
   if (!(monto > 0) || monto > 1_000_000) return { error: 'El monto debe ser mayor a 0' };
+  // La gasolina siempre se carga a un repartidor, para saber cuánto gasta cada uno
+  let empleadoId: number | null = null;
+  if (categoria === 'COMBUSTIBLE') {
+    empleadoId = Number(body.empleadoId) || null;
+    if (!empleadoId) return { error: 'Elige qué repartidor usó la gasolina' };
+    const emp = await prisma.empleado.findUnique({ where: { id: empleadoId } });
+    const valido = emp && ((emp.cargo === 'REPARTIDOR' && emp.activo) || emp.id === empleadoActual);
+    if (!valido) return { error: 'El repartidor seleccionado no existe o está inactivo' };
+  }
   return {
     data: {
       fecha,
+      empleadoId,
       categoria,
       descripcion,
       monto: r2(monto),
@@ -100,7 +122,7 @@ function validarGasto(body: Record<string, unknown>) {
 
 // POST /api/gastos
 export const crearGasto = async (req: Request, res: Response) => {
-  const v = validarGasto(req.body ?? {});
+  const v = await validarGasto(req.body ?? {});
   if (v.error || !v.data) return error400(res, v.error!);
   const g = await prisma.gasto.create({ data: { ...v.data, usuarioId: req.usuario && req.usuario.id > 0 ? req.usuario.id : null } });
   res.status(201).json(g);
@@ -109,8 +131,9 @@ export const crearGasto = async (req: Request, res: Response) => {
 // PUT /api/gastos/:id
 export const actualizarGasto = async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  if (!(await prisma.gasto.findUnique({ where: { id } }))) return res.status(404).json({ error: 'Gasto no encontrado' });
-  const v = validarGasto(req.body ?? {});
+  const actual = await prisma.gasto.findUnique({ where: { id } });
+  if (!actual) return res.status(404).json({ error: 'Gasto no encontrado' });
+  const v = await validarGasto(req.body ?? {}, actual.empleadoId);
   if (v.error || !v.data) return error400(res, v.error!);
   res.json(await prisma.gasto.update({ where: { id }, data: v.data }));
 };
@@ -143,6 +166,7 @@ export const copiarFijos = async (req: Request, res: Response) => {
         monto: f.monto,
         metodoPago: f.metodoPago,
         recurrente: true,
+        empleadoId: f.empleadoId,
         usuarioId: req.usuario && req.usuario.id > 0 ? req.usuario.id : null,
       },
     });
@@ -164,20 +188,29 @@ export const listarEmpleados = async (req: Request, res: Response) => {
   res.json(empleados);
 };
 
-function validarEmpleado(body: Record<string, unknown>) {
+const PAGO_DIARIO = 40; // S/ por día trabajado de operarios y repartidores
+
+// El jefe de planta registra operarios y repartidores, pero no cambia pagos, jefes ni accesos.
+function validarEmpleado(body: Record<string, unknown>, esCeo: boolean, actual: Empleado | null) {
   const nombre = String(body.nombre ?? '').trim();
   const cargo = String(body.cargo ?? '');
   if (!nombre) return { error: 'El nombre es obligatorio' };
   if (!CARGOS.includes(cargo as (typeof CARGOS)[number])) return { error: 'Cargo inválido' };
-  const montos = ['sueldoBase', 'tarifaLavado', 'tarifaEntrega', 'tarifaPlanta'] as const;
-  const data: Record<string, unknown> = { nombre, cargo, dni: body.dni ? String(body.dni).trim() : null };
+  if (!esCeo && (cargo === 'JEFE_PLANTA' || actual?.cargo === 'JEFE_PLANTA')) return { error: 'Solo el CEO puede registrar o editar a un Jefe de Planta' };
+  // Operarios y repartidores cobran solo por día; el jefe, básico mensual y comisión de planta
+  const montos: ('pagoDiario' | 'sueldoBase' | 'tarifaPlanta')[] = cargo === 'JEFE_PLANTA' ? ['sueldoBase', 'tarifaPlanta'] : ['pagoDiario'];
+  const data: Record<string, unknown> = {
+    nombre, cargo, dni: body.dni ? String(body.dni).trim() : null,
+    pagoDiario: 0, sueldoBase: 0, tarifaLavado: 0, tarifaEntrega: 0, tarifaPlanta: 0,
+  };
   for (const k of montos) {
-    const v = Number(body[k] ?? 0);
+    const previo = Number(actual?.[k] ?? 0) || (k === 'pagoDiario' ? PAGO_DIARIO : 0);
+    const v = esCeo ? Number(body[k] ?? previo) : previo;
     if (!(v >= 0) || v > 100000) return { error: 'Los montos y tarifas deben ser números positivos' };
     data[k] = r2(v);
   }
   if (body.activo !== undefined) data.activo = Boolean(body.activo);
-  data.usuarioId = body.usuarioId ? Number(body.usuarioId) : null;
+  data.usuarioId = !esCeo ? (actual?.usuarioId ?? null) : body.usuarioId ? Number(body.usuarioId) : null;
   return { data };
 }
 
@@ -189,7 +222,7 @@ async function usuarioLibre(usuarioId: unknown, empleadoId?: number) {
 
 // POST /api/empleados
 export const crearEmpleado = async (req: Request, res: Response) => {
-  const v = validarEmpleado(req.body ?? {});
+  const v = validarEmpleado(req.body ?? {}, req.usuario?.rol === 'CEO', null);
   if (v.error || !v.data) return error400(res, v.error!);
   if (!(await usuarioLibre(v.data.usuarioId))) return error400(res, 'Ese usuario ya está vinculado a otro empleado');
   res.status(201).json(await prisma.empleado.create({ data: v.data as Prisma.EmpleadoUncheckedCreateInput }));
@@ -198,25 +231,28 @@ export const crearEmpleado = async (req: Request, res: Response) => {
 // PUT /api/empleados/:id
 export const actualizarEmpleado = async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  if (!(await prisma.empleado.findUnique({ where: { id } }))) return res.status(404).json({ error: 'Empleado no encontrado' });
-  const v = validarEmpleado(req.body ?? {});
+  const actual = await prisma.empleado.findUnique({ where: { id } });
+  if (!actual) return res.status(404).json({ error: 'Empleado no encontrado' });
+  const v = validarEmpleado(req.body ?? {}, req.usuario?.rol === 'CEO', actual);
   if (v.error || !v.data) return error400(res, v.error!);
   if (!(await usuarioLibre(v.data.usuarioId, id))) return error400(res, 'Ese usuario ya está vinculado a otro empleado');
   res.json(await prisma.empleado.update({ where: { id }, data: v.data as Prisma.EmpleadoUncheckedUpdateInput }));
 };
 
 // =====================================================================
-// PLANILLA POR PRODUCCIÓN
+// PLANILLA: días trabajados (operarios y repartidores) o básico + comisión (jefe de planta)
 // =====================================================================
 
 type LineaPlanilla = {
   empleadoId: number;
   nombre: string;
   cargo: string;
+  dias: number;
+  montoDias: number;
   lavados: number;
   entregas: number;
   lavadosPlanta: number;
-  tarifas: { sueldoBase: number; tarifaLavado: number; tarifaEntrega: number; tarifaPlanta: number };
+  tarifas: { pagoDiario: number; sueldoBase: number; tarifaLavado: number; tarifaEntrega: number; tarifaPlanta: number };
   montoBase: number;
   montoProduccion: number;
   bonos: number;
@@ -230,7 +266,7 @@ type LineaPlanilla = {
 // Calcula la planilla del mes. Si un empleado ya fue pagado, se devuelven los números guardados.
 export async function calcularPlanilla(mes: string) {
   const { desde, hasta } = rangoMes(mes);
-  const [empleados, pagos, lavadosPorEmp, lavadosPlanta, entregasPorEmp, sinAsignar] = await Promise.all([
+  const [empleados, pagos, lavadosPorEmp, lavadosPlanta, entregasPorEmp, diasPorEmp] = await Promise.all([
     prisma.empleado.findMany({ orderBy: [{ cargo: 'asc' }, { nombre: 'asc' }] }),
     prisma.pagoPlanilla.findMany({ where: { periodo: mes } }),
     prisma.movimientoInventario.groupBy({
@@ -244,20 +280,23 @@ export async function calcularPlanilla(mes: string) {
       where: { estado: 'COMPLETADO', fechaCompletado: { gte: desde, lt: hasta }, repartidorId: { not: null } },
       _sum: { cantidadEntregada: true },
     }),
-    Promise.all([
-      prisma.movimientoInventario.aggregate({ where: { tipo: 'LAVADO', fecha: { gte: desde, lt: hasta }, empleadoId: null }, _sum: { cantidad: true } }),
-      prisma.pedido.aggregate({ where: { estado: 'COMPLETADO', fechaCompletado: { gte: desde, lt: hasta }, repartidorId: null }, _sum: { cantidadEntregada: true } }),
-    ]),
+    prisma.asistencia.groupBy({
+      by: ['empleadoId'],
+      where: { trabajo: true, fecha: { gte: diaUTC(desde), lt: diaUTC(hasta) } },
+      _count: true,
+    }),
   ]);
 
   const lav = new Map(lavadosPorEmp.map((x) => [x.empleadoId, x._sum.cantidad ?? 0]));
   const ent = new Map(entregasPorEmp.map((x) => [x.repartidorId, x._sum.cantidadEntregada ?? 0]));
+  const diasDe = new Map(diasPorEmp.map((x) => [x.empleadoId, x._count]));
   const pagoDe = new Map(pagos.map((p) => [p.empleadoId, p]));
   const totalLavadoPlanta = lavadosPlanta._sum.cantidad ?? 0;
 
   const lineas: LineaPlanilla[] = [];
   for (const e of empleados) {
     const tarifas = {
+      pagoDiario: n(e.pagoDiario),
       sueldoBase: n(e.sueldoBase),
       tarifaLavado: n(e.tarifaLavado),
       tarifaEntrega: n(e.tarifaEntrega),
@@ -267,6 +306,7 @@ export async function calcularPlanilla(mes: string) {
     if (p) {
       lineas.push({
         empleadoId: e.id, nombre: e.nombre, cargo: e.cargo, tarifas,
+        dias: p.dias, montoDias: n(p.montoDias),
         lavados: p.lavados, entregas: p.entregas, lavadosPlanta: p.lavadosPlanta,
         montoBase: n(p.montoBase), montoProduccion: n(p.montoProduccion), bonos: n(p.bonos), descuentos: n(p.descuentos),
         total: n(p.total), pagado: true, pagadoEn: p.pagadoEn, nota: p.nota,
@@ -277,13 +317,15 @@ export async function calcularPlanilla(mes: string) {
     if (e.creadoEn >= hasta) continue; // aún no trabajaba en ese mes
     const lavados = lav.get(e.id) ?? 0;
     const entregas = ent.get(e.id) ?? 0;
+    const dias = diasDe.get(e.id) ?? 0;
+    const montoDias = r2(dias * tarifas.pagoDiario);
     const lp = tarifas.tarifaPlanta > 0 ? totalLavadoPlanta : 0;
     const montoProduccion = r2(lavados * tarifas.tarifaLavado + entregas * tarifas.tarifaEntrega + lp * tarifas.tarifaPlanta);
     lineas.push({
       empleadoId: e.id, nombre: e.nombre, cargo: e.cargo, tarifas,
-      lavados, entregas, lavadosPlanta: lp,
+      dias, montoDias, lavados, entregas, lavadosPlanta: lp,
       montoBase: tarifas.sueldoBase, montoProduccion, bonos: 0, descuentos: 0,
-      total: r2(tarifas.sueldoBase + montoProduccion), pagado: false, pagadoEn: null, nota: null,
+      total: r2(montoDias + tarifas.sueldoBase + montoProduccion), pagado: false, pagadoEn: null, nota: null,
     });
   }
 
@@ -293,7 +335,6 @@ export async function calcularPlanilla(mes: string) {
     total: r2(lineas.reduce((s, l) => s + l.total, 0)),
     totalPagado: r2(lineas.filter((l) => l.pagado).reduce((s, l) => s + l.total, 0)),
     produccion: { lavadosPlanta: totalLavadoPlanta },
-    sinAsignar: { lavados: sinAsignar[0]._sum.cantidad ?? 0, entregas: sinAsignar[1]._sum.cantidadEntregada ?? 0 },
   };
 }
 
@@ -316,12 +357,12 @@ export const pagarPlanilla = async (req: Request, res: Response) => {
   if (!linea) return res.status(404).json({ error: 'Empleado no encontrado en la planilla del mes' });
   if (linea.pagado) return error400(res, `${linea.nombre} ya fue pagado en este mes`);
 
-  const total = r2(linea.montoBase + linea.montoProduccion + bonos - descuentos);
+  const total = r2(linea.montoDias + linea.montoBase + linea.montoProduccion + bonos - descuentos);
   if (total < 0) return error400(res, 'Los descuentos no pueden superar el total a pagar');
 
   const pago = await prisma.pagoPlanilla.create({
     data: {
-      empleadoId, periodo: mes,
+      empleadoId, periodo: mes, dias: linea.dias, montoDias: linea.montoDias,
       lavados: linea.lavados, entregas: linea.entregas, lavadosPlanta: linea.lavadosPlanta,
       montoBase: linea.montoBase, montoProduccion: linea.montoProduccion,
       bonos: r2(bonos), descuentos: r2(descuentos), total,

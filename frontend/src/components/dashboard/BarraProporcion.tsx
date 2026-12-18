@@ -9,13 +9,13 @@ type Item = { label: string; valor: number; detalle?: string };
 
 const soles = (n: number) => `S/ ${n.toLocaleString('es-PE', { maximumFractionDigits: 2 })}`;
 
-export default function BarraProporcion({ items, colores }: { items: Item[]; colores?: Record<string, string> }) {
+export default function BarraProporcion({ items, colores, vacio = 'Sin ventas en el periodo' }: { items: Item[]; colores?: Record<string, string>; vacio?: string }) {
   const [hover, setHover] = useState<string | null>(null);
   const total = items.reduce((s, i) => s + i.valor, 0);
   // El color sigue a la categoría, no a su posición en el ranking
   const color = (label: string, idx: number) => colores?.[label] ?? PALETA[idx % PALETA.length];
 
-  if (total === 0) return <p className="py-6 text-center text-sm text-slate-500">Sin ventas en el periodo</p>;
+  if (total === 0) return <p className="py-6 text-center text-sm text-slate-500">{vacio}</p>;
 
   return (
     <div>

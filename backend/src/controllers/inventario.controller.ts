@@ -127,7 +127,7 @@ export const obtenerResumen = async (_req: Request, res: Response) => {
 export const listarMovimientos = async (req: Request, res: Response) => {
   try {
     const tipo = typeof req.query.tipo === 'string' ? req.query.tipo : undefined;
-    const limite = Math.min(enteroPositivo(req.query.limite) ?? 50, 200);
+    const limite = Math.min(enteroPositivo(req.query.limite) ?? 50, 1000);
     const movimientos = await prisma.movimientoInventario.findMany({
       where: tipo ? { tipo } : undefined,
       orderBy: { fecha: 'desc' },
