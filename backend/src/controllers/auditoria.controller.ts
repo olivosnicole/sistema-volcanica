@@ -18,7 +18,7 @@ export const listarAuditoria = async (req: Request, res: Response) => {
   if (hasta) fecha.lt = new Date(hasta.getTime() + 24 * 60 * 60 * 1000);
   if (desde || hasta) where.fecha = fecha;
 
-  const limite = Math.min(Number(req.query.limite) || 200, 500);
+  const limite = Math.min(Number(req.query.limite) || 200, 1000);
   const registros = await prisma.auditoria.findMany({ where, orderBy: { fecha: 'desc' }, take: limite });
   res.json(registros);
 };

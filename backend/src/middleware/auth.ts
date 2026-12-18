@@ -73,6 +73,19 @@ export const appOUsuario =
 
 // ---------- Bitácora ----------
 
+// Resume los medios de pago de un cobro: "1 Yape + efectivo S/ 5.00 + resto como deuda"
+function describirCobro(b: { yapeIds?: unknown; efectivo?: unknown; transferencia?: unknown; resto?: unknown }): string {
+  const yapes = Array.isArray(b.yapeIds) ? b.yapeIds.length : 0;
+  const partes = [
+    yapes > 0 && `${yapes} Yape${yapes > 1 ? 's' : ''}`,
+    Number(b.efectivo) > 0 && `efectivo S/ ${Number(b.efectivo).toFixed(2)}`,
+    Number(b.transferencia) > 0 && `transferencia S/ ${Number(b.transferencia).toFixed(2)}`,
+    b.resto === 'DEUDA' && 'resto como deuda',
+    b.resto === 'LINK' && 'resto con link de pago',
+  ].filter(Boolean);
+  return partes.join(' + ') || 'sin pago';
+}
+
 function describir(req: Request): string {
   const m = req.method;
   const p = req.originalUrl.split('?')[0].replace(/^\/api/, '');
@@ -83,10 +96,12 @@ function describir(req: Request): string {
     [/^\/pedidos$/, 'POST', () => `Registró un pedido de ${b.cantidadSolicitada ?? '?'} bidones`],
     [/^\/pedidos\/\d+$/, 'PUT', () => `Editó el pedido #${id}`],
     [/^\/pedidos\/\d+\/en-ruta$/, 'PUT', () => `Envió el pedido #${id} a ruta`],
-    [/^\/pedidos\/\d+\/completar$/, 'PUT', () => `Finalizó la entrega del pedido #${id} (${b.metodoPago ?? 'Efectivo'})`],
+    [/^\/pedidos\/\d+\/completar$/, 'PUT', () => `Finalizó la entrega del pedido #${id} (${describirCobro(b)})`],
+    [/^\/pedidos\/\d+\/corregir$/, 'PUT', () => `Corrigió el pedido #${id}: ${b.motivo ?? ''}`],
+    [/^\/pedidos\/\d+\/repartidor$/, 'PUT', () => `Cambió el repartidor del pedido #${id}`],
     [/^\/pedidos\/\d+\/cancelar$/, 'PUT', () => `Canceló el pedido #${id}`],
     [/^\/pedidos\/\d+\/link-pago$/, 'POST', () => `Generó link de pago del pedido #${id}`],
-    [/^\/pedidos\/\d+\/cobrar$/, 'PUT', () => `Registró el cobro del pedido #${id} (${b.metodoPago ?? ''})`],
+    [/^\/pedidos\/\d+\/cobrar$/, 'PUT', () => `Registró un cobro del pedido #${id} (${describirCobro(b)})`],
     [/^\/clientes$/, 'POST', () => `Registró al cliente "${b.nombre ?? ''}"`],
     [/^\/clientes\/\d+$/, 'PUT', () => `Editó al cliente #${id}`],
     [/^\/clientes\/\d+$/, 'DELETE', () => `Dio de baja al cliente #${id}`],
@@ -101,6 +116,7 @@ function describir(req: Request): string {
     [/^\/gastos\/\d+$/, 'DELETE', () => `Eliminó el gasto #${id}`],
     [/^\/empleados$/, 'POST', () => `Registró al empleado "${b.nombre ?? ''}"`],
     [/^\/empleados\/\d+$/, 'PUT', () => `Editó al empleado #${id}`],
+    [/^\/asistencia$/, 'PUT', () => `Marcó ${b.trabajo === null ? 'sin registro' : b.trabajo ? 'que trabajó' : 'que no trabajó'} al trabajador #${b.empleadoId ?? ''} el ${b.fecha ?? ''}`],
     [/^\/planilla\/pagar$/, 'POST', () => `Pagó la planilla ${b.mes ?? ''} del empleado #${b.empleadoId ?? ''}`],
     [/^\/planilla\/\d+$/, 'DELETE', () => `Anuló el pago de planilla del empleado #${id}`],
   ];

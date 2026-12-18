@@ -9,6 +9,7 @@ import logo from '../assets/Logo_Volcanica_blue.png';
 interface Info {
   estado: 'PENDIENTE' | 'PROCESANDO' | 'PAGADO' | 'VENCIDO';
   monto: number;
+  abonado: number;
   pedido: { id: number; cliente: string; fecha: string; bidones: number; envasesNuevos: number; precioRecarga: number; precioEnvase: number };
   proveedor: 'CULQI' | 'DEMO';
   llavePublica: string | null;
@@ -178,6 +179,9 @@ export default function PagoPublico() {
         )}
         {p.envasesNuevos > 0 && (
           <li className="flex justify-between"><span>{p.envasesNuevos} envase{p.envasesNuevos !== 1 && 's'} nuevo{p.envasesNuevos !== 1 && 's'} × {soles(p.precioEnvase)}</span><span>{soles(p.envasesNuevos * p.precioEnvase)}</span></li>
+        )}
+        {info.abonado > 0 && (
+          <li className="flex justify-between text-emerald-700"><span>Ya pagado</span><span>− {soles(info.abonado)}</span></li>
         )}
       </ul>
       <div className="mt-3 flex items-end justify-between border-t border-slate-200 pt-3">

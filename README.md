@@ -1,7 +1,7 @@
 # Volcánica · Sistema de gestión
 
 Sistema web para una planta de agua de mesa en bidones: pedidos y reparto, clientes,
-control de bidones (kardex), caja, gastos, planilla por producción, estado de resultados,
+control de bidones (kardex), caja, gastos, personal y asistencia, planilla por día trabajado, deudas, estado de resultados,
 reportes PDF/Excel, usuarios con roles, bitácora y cobro con link de pago.
 
 | Parte      | Tecnología                                         | Carpeta     |
@@ -102,7 +102,7 @@ Creados por `npm run db:usuarios`. **Cambia las contraseñas al entrar** (menú 
 | Rol            | Correo                  | Contraseña            | Acceso                                               |
 | -------------- | ----------------------- | --------------------- | ---------------------------------------------------- |
 | CEO            | `ceo@volcanica.pe`      | `Volcanica-CEO-2026`  | Todo, incluye planilla, resultados, usuarios y bitácora |
-| Jefe de Planta | `jefe@volcanica.pe`     | `Volcanica-Jefe-2026` | Operación, bidones, caja, gastos y reportes          |
+| Jefe de Planta | `jefe@volcanica.pe`     | `Volcanica-Jefe-2026` | Operación, personal, deudas, bidones, caja, gastos y reportes |
 | Operario       | `operario@volcanica.pe` | `Volcanica-Oper-2026` | Registrar lavados y mermas                           |
 
 Se pueden definir otras con las variables `SEED_PASS_CEO`, `SEED_PASS_JEFE` y `SEED_PASS_OPERARIO`
@@ -129,6 +129,28 @@ npx prisma migrate dev --name describe-el-cambio
 ```
 
 Y súbela junto con el cambio del schema. En otra PC basta con `npm run db:migrate`.
+
+## Cobros y deudas
+
+Al finalizar una entrega se pueden combinar **varios Yapes, efectivo y transferencia**. Si falta
+dinero, el resto queda como deuda o se cobra con un link de pago. En **Deudas** se ve qué clientes
+deben bidones o dinero y se registran pagos parciales.
+
+Un pedido completado se puede corregir (CEO y Jefe de Planta) desde Pedidos → Historial: pide un
+motivo, guarda qué cambió y ajusta stock, envases del cliente y Caja.
+
+## Personal y planilla
+
+En **Personal** se registran operarios y repartidores y se marca quién trabajó cada día. La planilla
+de ambos es `días trabajados × pago por día` (S/ 40 por defecto); el Jefe de Planta cobra sueldo mensual.
+Cuando un mes se paga, su asistencia queda bloqueada.
+
+## Validación de direcciones
+
+El botón **Validar** busca la dirección en OpenStreetMap (Nominatim): es gratis y no necesita llave,
+pero pocas calles del Perú tienen número de puerta, así que suele ubicar solo la calle. Validar es opcional.
+
+Configura `GEO_CIUDAD` en `backend/.env` (ej. `"Chiclayo, Lambayeque"`) para que busque en tu ciudad.
 
 ## Link de pago (pasarela)
 

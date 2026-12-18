@@ -3,6 +3,7 @@ import { ScrollText, RefreshCw, LogIn, ShoppingCart, Users, Package, Wallet, Use
 import { api } from '../lib/api';
 import { NOMBRE_ROL, type Rol } from '../lib/auth';
 import { PageHeader, Card, Badge, Button, Input, Select, SearchInput, EmptyState, Skeleton, type Tono } from './ui';
+import { usePaginas } from './ui/Paginacion';
 
 interface Registro {
   id: number;
@@ -48,7 +49,7 @@ export default function Bitacora() {
 
   const cargar = useCallback(async () => {
     setCargando(true);
-    const params = new URLSearchParams({ desde, hasta, limite: '300' });
+    const params = new URLSearchParams({ desde, hasta, limite: '1000' });
     if (usuarioId) params.set('usuarioId', usuarioId);
     if (q.trim()) params.set('q', q.trim());
     try {
@@ -68,7 +69,8 @@ export default function Bitacora() {
   }, []);
 
   // Agrupar por día
-  const grupos = registros.reduce<Record<string, Registro[]>>((acc, r) => {
+  const { visibles, pie } = usePaginas(registros, [desde, hasta, usuarioId, q].join('|'), 20);
+  const grupos = visibles.reduce<Record<string, Registro[]>>((acc, r) => {
     const k = new Date(r.fecha).toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
     (acc[k] ??= []).push(r);
     return acc;
@@ -104,10 +106,10 @@ export default function Bitacora() {
         ) : registros.length === 0 ? (
           <EmptyState icon={ScrollText} title="Sin registros" text="No hay acciones en este periodo con esos filtros." />
         ) : (
-          <div className="max-h-[calc(100vh-300px)] overflow-y-auto">
+          <div>
             {Object.entries(grupos).map(([dia, items]) => (
               <section key={dia}>
-                <h4 className="sticky top-0 z-[1] border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <h4 className="border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   {dia}
                 </h4>
                 <ul className="divide-y divide-slate-100">
@@ -135,6 +137,7 @@ export default function Bitacora() {
             ))}
           </div>
         )}
+        {pie}
       </Card>
     </div>
   );

@@ -16,6 +16,16 @@ export const getClientes = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
+// Ubicación confirmada en el mapa. Si no llega completa y válida, el cliente queda "sin validar".
+function leerUbicacion(b: Record<string, unknown>) {
+  const lat = Number(b.latitud);
+  const lng = Number(b.longitud);
+  const ok = b.latitud != null && b.longitud != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  return ok
+    ? { latitud: lat, longitud: lng, direccionMapa: b.direccionMapa ? String(b.direccionMapa).slice(0, 300) : null }
+    : { latitud: null, longitud: null, direccionMapa: null };
+}
+
 export const createCliente = async (req: Request, res: Response): Promise<void> => {
   try {
     const { nombre, direccion, telefono, tipo, rutaId } = req.body;
@@ -26,7 +36,7 @@ export const createCliente = async (req: Request, res: Response): Promise<void> 
     }
 
     const nuevoCliente = await prisma.cliente.create({
-      data: { nombre, direccion, telefono, tipo, rutaId }
+      data: { nombre, direccion, telefono, tipo, rutaId, ...leerUbicacion(req.body) }
     });
     res.status(201).json(nuevoCliente);
   } catch (error) {
@@ -41,7 +51,7 @@ export const updateCliente = async (req: Request, res: Response): Promise<void> 
     
     const clienteActualizado = await prisma.cliente.update({
       where: { id: Number(id) },
-      data: { nombre, direccion, telefono, tipo }
+      data: { nombre, direccion, telefono, tipo, ...leerUbicacion(req.body) }
     });
     
     res.json(clienteActualizado);

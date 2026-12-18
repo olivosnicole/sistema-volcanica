@@ -20,7 +20,7 @@ const REPORTES: Def[] = [
   { tipo: 'caja', titulo: 'Caja', desc: 'Todos los ingresos: Yapes de la app, cobros de pedidos y registros manuales.', icon: Receipt, porRango: true, roles: ['CEO', 'JEFE_PLANTA'] },
   { tipo: 'inventario', titulo: 'Kardex de bidones', desc: 'Movimientos de envases con saldos de vacíos y llenos.', icon: Package, porRango: true, roles: ['CEO', 'JEFE_PLANTA'] },
   { tipo: 'gastos', titulo: 'Gastos', desc: 'Egresos del periodo por categoría, con comprobantes.', icon: TrendingDown, porRango: true, roles: ['CEO', 'JEFE_PLANTA'] },
-  { tipo: 'planilla', titulo: 'Planilla', desc: 'Pago de cada empleado: básico, producción, bonos y estado.', icon: Wallet, porRango: false, roles: ['CEO'] },
+  { tipo: 'planilla', titulo: 'Planilla', desc: 'Pago de cada empleado: días trabajados, básico, bonos y estado.', icon: Wallet, porRango: false, roles: ['CEO'] },
   { tipo: 'resultados', titulo: 'Estado de resultados', desc: 'Ventas, gastos, planilla, utilidad y margen del mes.', icon: LineChart, porRango: false, roles: ['CEO'] },
 ];
 

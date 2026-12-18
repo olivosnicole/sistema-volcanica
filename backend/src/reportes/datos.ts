@@ -1,5 +1,6 @@
 // Arma los datos de cada reporte en un formato común, que luego se dibuja en PDF o Excel.
 import { PrismaClient } from '@prisma/client';
+import { saldoPedido, ventaPorMetodo } from '../services/cobro.service';
 import { rangoMes, calcularPlanilla, resumenMes } from '../controllers/finanzas.controller';
 
 const prisma = new PrismaClient();
@@ -75,7 +76,11 @@ export function leerPeriodo(q: Record<string, unknown>): Periodo {
 async function ventas(p: Periodo): Promise<Reporte> {
   const pedidos = await prisma.pedido.findMany({
     where: { estado: 'COMPLETADO', fechaCompletado: { gte: p.desde, lt: p.hasta } },
-    include: { cliente: { select: { nombre: true, tipo: true } }, repartidor: { select: { nombre: true } } },
+    include: {
+      cliente: { select: { nombre: true, tipo: true } },
+      repartidor: { select: { nombre: true } },
+      pagos: { select: { monto: true, metodoPago: true }, orderBy: { id: 'asc' } },
+    },
     orderBy: { fechaCompletado: 'asc' },
   });
   const filas: Fila[] = pedidos.map((x) => ({
@@ -88,11 +93,12 @@ async function ventas(p: Periodo): Promise<Reporte> {
     metodo: x.metodoPago ?? '—',
     repartidor: x.repartidor?.nombre ?? '—',
     monto: n(x.montoTotal),
+    saldo: saldoPedido(x),
   }));
   const total = r2(filas.reduce((s, f) => s + (f.monto as number), 0));
   const bidones = filas.reduce((s, f) => s + (f.bidones as number), 0);
   const porMetodo: Record<string, number> = {};
-  for (const f of filas) porMetodo[f.metodo as string] = r2((porMetodo[f.metodo as string] ?? 0) + (f.monto as number));
+  for (const x of pedidos) for (const [m, v] of ventaPorMetodo(x)) porMetodo[m] = r2((porMetodo[m] ?? 0) + v);
   return {
     archivo: `ventas_${p.clave}`,
     titulo: 'Reporte de ventas',
@@ -115,9 +121,10 @@ async function ventas(p: Periodo): Promise<Reporte> {
       { key: 'metodo', titulo: 'Pago', ancho: 12 },
       { key: 'repartidor', titulo: 'Repartidor', ancho: 17 },
       { key: 'monto', titulo: 'Monto', tipo: 'soles', ancho: 12 },
+      { key: 'saldo', titulo: 'Debe', tipo: 'soles', ancho: 11 },
     ],
     filas,
-    totales: { cliente: 'Total', bidones, envases: filas.reduce((s, f) => s + (f.envases as number), 0), monto: total, _estilo: 'total' },
+    totales: { cliente: 'Total', bidones, envases: filas.reduce((s, f) => s + (f.envases as number), 0), monto: total, saldo: r2(filas.reduce((s, f) => s + (f.saldo as number), 0)), _estilo: 'total' },
   };
 }
 
@@ -127,7 +134,7 @@ async function caja(p: Periodo): Promise<Reporte> {
     include: { pedido: { select: { id: true } } },
     orderBy: { fechaHora: 'asc' },
   });
-  const ORIGEN: Record<string, string> = { APP_ANDROID: 'App Yape', PANEL_WEB: 'Manual', PEDIDO: 'Cierre de pedido', MANUAL: 'Manual' };
+  const ORIGEN: Record<string, string> = { APP_ANDROID: 'App Yape', PANEL_WEB: 'Manual', PEDIDO: 'Cierre de pedido', PASARELA: 'Pasarela (link)', MANUAL: 'Manual' };
   const filas: Fila[] = pagos.map((x) => ({
     fecha: x.fechaHora,
     remitente: x.remitente ?? '—',
@@ -172,11 +179,15 @@ const CAT: Record<string, string> = {
 };
 
 async function gastos(p: Periodo): Promise<Reporte> {
-  const lista = await prisma.gasto.findMany({ where: { fecha: { gte: p.desde, lt: p.hasta } }, orderBy: [{ fecha: 'asc' }, { id: 'asc' }] });
+  const lista = await prisma.gasto.findMany({
+    where: { fecha: { gte: p.desde, lt: p.hasta } },
+    include: { empleado: { select: { nombre: true } } },
+    orderBy: [{ fecha: 'asc' }, { id: 'asc' }],
+  });
   const filas: Fila[] = lista.map((g) => ({
     fecha: g.fecha,
     categoria: CAT[g.categoria] ?? g.categoria,
-    descripcion: g.descripcion + (g.recurrente ? ' (fijo)' : ''),
+    descripcion: g.descripcion + (g.recurrente ? ' (fijo)' : '') + (g.empleado ? ` · ${g.empleado.nombre}` : ''),
     metodo: g.metodoPago,
     comprobante: g.comprobante ?? '—',
     monto: n(g.monto),
@@ -184,6 +195,8 @@ async function gastos(p: Periodo): Promise<Reporte> {
   const total = r2(filas.reduce((s, f) => s + (f.monto as number), 0));
   const porCat: Record<string, number> = {};
   for (const f of filas) porCat[f.categoria as string] = r2((porCat[f.categoria as string] ?? 0) + (f.monto as number));
+  const porRepartidor: Record<string, number> = {};
+  for (const g of lista) if (g.empleado) porRepartidor[g.empleado.nombre] = r2((porRepartidor[g.empleado.nombre] ?? 0) + n(g.monto));
   return {
     archivo: `gastos_${p.clave}`,
     titulo: 'Reporte de gastos',
@@ -203,6 +216,7 @@ async function gastos(p: Periodo): Promise<Reporte> {
     ],
     filas,
     totales: { descripcion: 'Total', monto: total, _estilo: 'total' },
+    notas: Object.entries(porRepartidor).map(([r, v]) => `Gasolina de ${r}: ${soles(v)}`),
   };
 }
 
@@ -214,11 +228,13 @@ async function planilla(p: Periodo): Promise<Reporte> {
     empleado: l.nombre,
     cargo: CARGO[l.cargo] ?? l.cargo,
     produccion: l.cargo === 'REPARTIDOR' ? `${l.entregas} entregados` : l.cargo === 'JEFE_PLANTA' ? `${l.lavadosPlanta} de planta` : `${l.lavados} lavados`,
+    dias: l.cargo === 'JEFE_PLANTA' ? '—' : `${l.dias} × ${soles(l.tarifas.pagoDiario)}`,
+    porDias: l.montoDias,
     base: l.montoBase,
     porProduccion: l.montoProduccion,
     ajustes: r2(l.bonos - l.descuentos),
     total: l.total,
-    estado: l.pagado ? `Pagado ${l.pagadoEn ? new Date(l.pagadoEn).toLocaleDateString('es-PE') : ''}` : 'Pendiente',
+    estado: l.pagado ? `Pagado ${l.pagadoEn ? new Date(l.pagadoEn).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : ''}` : 'Pendiente',
   }));
   return {
     archivo: `planilla_${p.mes}`,
@@ -235,15 +251,18 @@ async function planilla(p: Periodo): Promise<Reporte> {
       { key: 'empleado', titulo: 'Empleado', ancho: 22 },
       { key: 'cargo', titulo: 'Cargo', ancho: 14 },
       { key: 'produccion', titulo: 'Producción', ancho: 16 },
+      { key: 'dias', titulo: 'Días trabajados', ancho: 15 },
+      { key: 'porDias', titulo: 'Por días', tipo: 'soles', ancho: 12 },
       { key: 'base', titulo: 'Básico', tipo: 'soles', ancho: 12 },
-      { key: 'porProduccion', titulo: 'Por producción', tipo: 'soles', ancho: 13 },
-      { key: 'ajustes', titulo: 'Bonos − desc.', tipo: 'soles', ancho: 12 },
+      { key: 'porProduccion', titulo: 'Comisión', tipo: 'soles', ancho: 13 },
+      { key: 'ajustes', titulo: 'Bonos y desc.', tipo: 'soles', ancho: 13 },
       { key: 'total', titulo: 'Total', tipo: 'soles', ancho: 12 },
-      { key: 'estado', titulo: 'Estado', ancho: 15 },
+      { key: 'estado', titulo: 'Estado', ancho: 17 },
     ],
     filas,
     totales: {
       empleado: 'Total',
+      porDias: r2(pl.lineas.reduce((s, l) => s + l.montoDias, 0)),
       base: r2(pl.lineas.reduce((s, l) => s + l.montoBase, 0)),
       porProduccion: r2(pl.lineas.reduce((s, l) => s + l.montoProduccion, 0)),
       ajustes: r2(pl.lineas.reduce((s, l) => s + l.bonos - l.descuentos, 0)),
@@ -251,10 +270,7 @@ async function planilla(p: Periodo): Promise<Reporte> {
       _estilo: 'total',
     },
     notas: [
-      'La producción se calcula con los lavados registrados en Control de Bidones y los bidones entregados en pedidos completados.',
-      ...(pl.sinAsignar.lavados || pl.sinAsignar.entregas
-        ? [`Producción sin empleado asignado: ${pl.sinAsignar.lavados} lavados y ${pl.sinAsignar.entregas} entregados (no incluidos en la planilla).`]
-        : []),
+      'Operarios y repartidores cobran por día trabajado, según la asistencia marcada en Personal. La producción es informativa.',
     ],
   };
 }
@@ -294,7 +310,7 @@ async function resultados(p: Periodo): Promise<Reporte> {
     notas: [
       `${r.pedidos} pedidos completados. Cobrado en caja en el mes: ${soles(r.cobrado)}.`,
       'Ventas según pedidos completados en el mes (montos entregados), no según cobros.',
-      ...(r.planilla.estimado ? ['La planilla incluye montos aún no pagados, calculados con la producción a la fecha.'] : []),
+      ...(r.planilla.estimado ? ['La planilla incluye montos aún no pagados, calculados con la asistencia a la fecha.'] : []),
     ],
   };
 }
@@ -346,9 +362,9 @@ async function inventario(p: Periodo): Promise<Reporte> {
       { key: 'fecha', titulo: 'Fecha', tipo: 'fechaHora', ancho: 15 },
       { key: 'tipo', titulo: 'Movimiento', ancho: 16 },
       { key: 'cantidad', titulo: 'Cant.', tipo: 'numero', ancho: 7 },
-      { key: 'dv', titulo: 'Δ Vacíos', tipo: 'numero', ancho: 9 },
-      { key: 'dl', titulo: 'Δ Llenos', tipo: 'numero', ancho: 9 },
-      { key: 'de', titulo: 'Δ Ruta', tipo: 'numero', ancho: 8 },
+      { key: 'dv', titulo: '± Vacíos', tipo: 'numero', ancho: 9 },
+      { key: 'dl', titulo: '± Llenos', tipo: 'numero', ancho: 9 },
+      { key: 'de', titulo: '± Ruta', tipo: 'numero', ancho: 8 },
       { key: 'saldoVacios', titulo: 'Saldo vacíos', tipo: 'numero', ancho: 10 },
       { key: 'saldoLlenos', titulo: 'Saldo llenos', tipo: 'numero', ancho: 10 },
       { key: 'detalle', titulo: 'Detalle', ancho: 30 },

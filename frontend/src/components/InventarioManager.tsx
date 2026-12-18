@@ -15,6 +15,7 @@ import {
   CalendarDays,
   BarChart3,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -32,6 +33,7 @@ import {
   Skeleton,
   type Tono,
 } from './ui';
+import { usePaginas } from './ui/Paginacion';
 import GraficoSemanal from './inventario/GraficoSemanal';
 
 // ---------- Tipos ----------
@@ -109,13 +111,14 @@ export default function InventarioManager() {
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
   const [filtroTipo, setFiltroTipo] = useState('');
+  const { visibles, pie } = usePaginas(movimientos, filtroTipo);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [modal, setModal] = useState<TipoManual | null>(null);
   const [form, setForm] = useState(formInicial);
   const [guardando, setGuardando] = useState(false);
-  // Operarios para atribuir el lavado (base de su pago por producción). El operario no elige: se le atribuye a él.
+  // Operarios para atribuir el lavado (historial de producción). El operario no elige: se le atribuye a él.
   const [operarios, setOperarios] = useState<{ id: number; nombre: string; cargo: string }[]>([]);
   useEffect(() => {
     if (esOperario) return;
@@ -126,7 +129,7 @@ export default function InventarioManager() {
 
   const cargar = useCallback(async () => {
     try {
-      const qs = filtroTipo ? `?tipo=${filtroTipo}` : '';
+      const qs = `?limite=1000${filtroTipo ? `&tipo=${filtroTipo}` : ''}`;
       const [r, m] = await Promise.all([
         api<Resumen>('/inventario/resumen'),
         api<Movimiento[]>(`/inventario/movimientos${qs}`),
@@ -295,9 +298,9 @@ export default function InventarioManager() {
           {movimientos.length === 0 ? (
             <EmptyState icon={History} title="Sin movimientos" text="Registra un ingreso de envases o un conteo físico para empezar." />
           ) : (
-            <div className="max-h-[28rem] overflow-auto">
+            <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-5 py-3 font-medium">Fecha</th>
                     <th className="px-3 py-3 font-medium">Movimiento</th>
@@ -308,7 +311,7 @@ export default function InventarioManager() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {movimientos.map((m) => {
+                  {visibles.map((m) => {
                     const t = TIPOS[m.tipo] ?? { label: m.tipo, tone: 'slate' as Tono };
                     const f = new Date(m.fecha);
                     return (
@@ -334,10 +337,11 @@ export default function InventarioManager() {
               </table>
             </div>
           )}
+          {pie}
         </Card>
 
         {/* Deuda de envases */}
-        <Card title="Clientes con más envases" icon={Users}>
+        <Card title="Clientes con más envases" icon={Users} actions={!esOperario && <Link to="/deudas" className="text-sm font-semibold text-brand-700 hover:underline">Ver todos</Link>}>
           {resumen.deudores.length === 0 ? (
             <EmptyState title="Ningún cliente debe envases" />
           ) : (
@@ -420,7 +424,7 @@ export default function InventarioManager() {
         </Field>
 
         {modal === 'LAVADO' && !esOperario && (
-          <Field label="¿Quién lavó?" hint="Se usa para su pago por producción">
+          <Field label="¿Quién lavó?" hint="Queda en su historial de producción">
             {operarios.length > 0 ? (
               <Select value={form.empleadoId} onChange={set('empleadoId')}>
                 <option value="">Sin asignar</option>

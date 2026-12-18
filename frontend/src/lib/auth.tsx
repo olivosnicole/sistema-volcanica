@@ -22,6 +22,8 @@ export const PERMISOS: Record<string, Rol[]> = {
   '/': ['CEO', 'JEFE_PLANTA'],
   '/pedidos': ['CEO', 'JEFE_PLANTA'],
   '/clientes': ['CEO', 'JEFE_PLANTA'],
+  '/deudas': ['CEO', 'JEFE_PLANTA'],
+  '/personal': ['CEO', 'JEFE_PLANTA'],
   '/inventario': ['CEO', 'JEFE_PLANTA', 'OPERARIO'],
   '/caja': ['CEO', 'JEFE_PLANTA'],
   '/gastos': ['CEO', 'JEFE_PLANTA'],

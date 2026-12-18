@@ -14,106 +14,45 @@ import {
   MapPin,
   Droplets,
   Wallet,
-  Smartphone,
   Banknote,
-  Landmark,
   AlertTriangle,
   Home,
   Building2,
   Link2,
   Copy,
   MessageCircle,
-  CreditCard,
+  HandCoins,
+  History,
+  LayoutGrid,
+  ScrollText,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
-import {
-  PageHeader,
-  Badge,
-  Button,
-  IconButton,
-  Modal,
-  ConfirmDialog,
-  Field,
-  Input,
-  Segmented,
-  SearchInput,
-  Select,
-  Skeleton,
-  type Tono,
-} from './ui';
-
-// ---------- Tipos ----------
-
-interface Cliente {
-  id: number;
-  nombre: string;
-  direccion: string;
-  telefono: string;
-  tipo: string;
-  bidonesPrestados: number;
-}
-
-interface Pedido {
-  id: number;
-  cliente: Cliente;
-  cantidadSolicitada: number;
-  cantidadEntregada: number | null;
-  precioUnitarioRecarga: string | number;
-  montoTotal: string | number | null;
-  estado: 'PENDIENTE' | 'EN_RUTA' | 'COMPLETADO' | 'CANCELADO';
-  metodoPago: string | null;
-  fechaCreacion: string;
-  fechaCompletado: string | null;
-  repartidor?: { id: number; nombre: string } | null;
-  pagoId?: number | null;
-  solicitudPago?: { token: string; estado: string; expiraEn: string; monto: string | number } | null;
-}
-
-interface EmpleadoMin {
-  id: number;
-  nombre: string;
-  cargo: string;
-}
-
-interface PagoYape {
-  id: number;
-  monto: string | number;
-  remitente: string | null;
-  numeroOperacion: string | null;
-  fechaHora: string;
-}
-
-type Metodo = 'Efectivo' | 'Yape' | 'Transferencia' | 'Link de pago';
+import { soles } from '../lib/formato';
+import { PageHeader, Badge, Button, IconButton, Modal, ConfirmDialog, Field, Input, Segmented, SearchInput, Select, Skeleton } from './ui';
+import SelectorCobro, { cobroInicial, resolverCobro } from './pedidos/SelectorCobro';
+import CobrarDeuda, { type DeudaPedido } from './pedidos/CobrarDeuda';
+import DetallePedido from './pedidos/DetallePedido';
+import HistorialPedidos from './pedidos/HistorialPedidos';
+import DireccionInput, { ubicacionVacia } from './clientes/DireccionInput';
+import { hace, hora, TONO_METODO, urlMapa, urlWhatsApp, type Cliente, type EmpleadoMin, type Pedido } from './pedidos/tipos';
 
 // ---------- Utilidades ----------
 
-const soles = (n: number) => `S/ ${n.toFixed(2)}`;
 const esHoy = (iso: string | null) => {
   if (!iso) return false;
   const d = new Date(iso);
   const h = new Date();
   return d.getFullYear() === h.getFullYear() && d.getMonth() === h.getMonth() && d.getDate() === h.getDate();
 };
-function hace(iso: string) {
-  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 1) return 'ahora';
-  if (min < 60) return `hace ${min} min`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `hace ${h} h`;
-  return new Date(iso).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
-}
-const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
-const TONO_METODO: Record<string, Tono> = { Efectivo: 'green', Yape: 'violet', Transferencia: 'brand', Tarjeta: 'brand', 'Link de pago': 'amber' };
 
 // Link público de pago (lo abre el cliente en su celular)
 const urlPago = (token: string) => `${window.location.origin}/pagar/${token}`;
-const telefonoWhatsApp = (tel: string) => {
-  const d = tel.replace(/\D/g, '');
-  return d.length === 9 ? `51${d}` : d; // celulares peruanos de 9 dígitos
-};
-const mensajeWhatsApp = (p: { id: number; cliente: { nombre: string } }, monto: number, token: string) =>
+const mensajeWhatsApp = (p: { cliente: { nombre: string } }, monto: number, token: string) =>
   `Hola ${p.cliente.nombre.split(' ')[0]}, gracias por tu pedido de agua Volcánica. Puedes pagar S/ ${monto.toFixed(2)} con tarjeta aquí: ${urlPago(token)}`;
+
+const aDeuda = (p: Pedido): DeudaPedido => ({ id: p.id, cliente: p.cliente.nombre, total: Number(p.montoTotal ?? 0), saldo: p.saldo });
 
 // ---------- Subcomponentes ----------
 
@@ -180,6 +119,19 @@ function Stepper({ value, onChange, min = 0 }: { value: string; onChange: (v: st
   );
 }
 
+// Dirección del cliente; si está validada, abre la ubicación en el mapa
+function Direccion({ c }: { c: Cliente }) {
+  const cls = 'mt-0.5 flex items-center gap-1 truncate text-xs text-slate-500';
+  if (c.latitud == null || c.longitud == null) {
+    return <p className={cls}><MapPin size={12} className="shrink-0" /><span className="truncate">{c.direccion}</span></p>;
+  }
+  return (
+    <a href={urlMapa(c.latitud, c.longitud)} target="_blank" rel="noreferrer" className={`${cls} hover:text-brand-700 hover:underline`} title="Abrir en el mapa">
+      <MapPin size={12} className="shrink-0 text-brand-600" /><span className="truncate">{c.direccion}</span>
+    </a>
+  );
+}
+
 // ---------- Pantalla ----------
 
 export default function PedidoManager() {
@@ -192,7 +144,7 @@ export default function PedidoManager() {
   const [encontrados, setEncontrados] = useState<Cliente[]>([]);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [creandoCliente, setCreandoCliente] = useState(false);
-  const [nuevoCliente, setNuevoCliente] = useState({ direccion: '', telefono: '', tipo: 'Hogar' });
+  const [nuevoCliente, setNuevoCliente] = useState({ ...ubicacionVacia, telefono: '', tipo: 'Hogar' });
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [cantidad, setCantidad] = useState('1');
   const [precio, setPrecio] = useState('10');
@@ -202,25 +154,32 @@ export default function PedidoManager() {
 
   // Modal de cierre
   const [aCerrar, setACerrar] = useState<Pedido | null>(null);
-  const [yapes, setYapes] = useState<PagoYape[]>([]);
-  const [pagoYapeId, setPagoYapeId] = useState<number | null>(null);
-  const [cierre, setCierre] = useState({ entregados: '1', devueltos: '1', nuevos: '0', precioNuevo: '30', metodo: 'Efectivo' as Metodo });
+  const [cierre, setCierre] = useState({ entregados: '1', devueltos: '1', nuevos: '0', precioNuevo: '30' });
+  const [cobro, setCobro] = useState(cobroInicial());
   const [cerrando, setCerrando] = useState(false);
   // Link de pago recién generado o consultado (modal para copiar / enviar por WhatsApp)
   const [linkPago, setLinkPago] = useState<{ pedido: Pedido; token: string; monto: number } | null>(null);
-  const [aCobrar, setACobrar] = useState<Pedido | null>(null);
+  const [aCobrar, setACobrar] = useState<DeudaPedido | null>(null);
 
-  // Repartidor que sale con los pedidos (se recuerda entre visitas). Sirve para su pago por producción.
+  const [vista, setVista] = useState<'tablero' | 'historial'>('tablero');
+  const [abierto, setAbierto] = useState<Pedido | null>(null);
+
+  // Cada pedido lleva su propio repartidor; los chips de arriba filtran el tablero
   const [repartidores, setRepartidores] = useState<EmpleadoMin[]>([]);
-  const [repartidorId, setRepartidorId] = useState(() => localStorage.getItem('volcanica.repartidor') ?? '');
+  const [filtroRep, setFiltroRep] = useState<number | null>(null);
+  const [repartidorNuevo, setRepartidorNuevo] = useState('');
   useEffect(() => {
     api<EmpleadoMin[]>('/empleados?activos=1')
       .then((e) => setRepartidores(e.filter((x) => x.cargo === 'REPARTIDOR')))
       .catch(() => {});
   }, []);
-  const elegirRepartidor = (v: string) => {
-    setRepartidorId(v);
-    localStorage.setItem('volcanica.repartidor', v);
+  const asignar = async (p: Pedido, id: string) => {
+    try {
+      await api(`/pedidos/${p.id}/repartidor`, { method: 'PUT', body: JSON.stringify({ repartidorId: id ? Number(id) : null }) });
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo asignar el repartidor');
+    }
   };
 
   const cargar = async () => {
@@ -254,17 +213,6 @@ export default function PedidoManager() {
     return () => clearTimeout(t);
   }, [busqueda, cliente, creandoCliente, editandoId]);
 
-  // Yapes libres al elegir Yape en el cierre
-  useEffect(() => {
-    if (!aCerrar || cierre.metodo !== 'Yape') return;
-    api<PagoYape[]>('/pagos/yape-pendientes')
-      .then((data) => setYapes(Array.isArray(data) ? data : []))
-      .catch(() => {
-        toast.error('Error al cargar Yapes');
-        setYapes([]);
-      });
-  }, [cierre.metodo, aCerrar]);
-
   // ---------- Acciones: pedido ----------
 
   const limpiar = () => {
@@ -274,7 +222,8 @@ export default function PedidoManager() {
     setEditandoId(null);
     setCantidad('1');
     setPrecio('10');
-    setNuevoCliente({ direccion: '', telefono: '', tipo: 'Hogar' });
+    setNuevoCliente({ ...ubicacionVacia, telefono: '', tipo: 'Hogar' });
+    setRepartidorNuevo('');
   };
 
   const abrirNuevo = () => {
@@ -288,6 +237,7 @@ export default function PedidoManager() {
     setCliente(p.cliente);
     setCantidad(String(p.cantidadSolicitada));
     setPrecio(String(Number(p.precioUnitarioRecarga)));
+    setRepartidorNuevo(p.repartidor ? String(p.repartidor.id) : '');
     setModalPedido(true);
   };
 
@@ -317,7 +267,7 @@ export default function PedidoManager() {
     try {
       await api(editandoId ? `/pedidos/${editandoId}` : '/pedidos', {
         method: editandoId ? 'PUT' : 'POST',
-        body: JSON.stringify({ clienteId: cliente.id, cantidadSolicitada: Number(cantidad), precioUnitarioRecarga: Number(precio) }),
+        body: JSON.stringify({ clienteId: cliente.id, cantidadSolicitada: Number(cantidad), precioUnitarioRecarga: Number(precio), repartidorId: repartidorNuevo ? Number(repartidorNuevo) : null }),
       });
       toast.success(editandoId ? 'Pedido actualizado' : 'Pedido registrado');
       setModalPedido(false);
@@ -329,10 +279,10 @@ export default function PedidoManager() {
   };
 
   const moverARuta = async (p: Pedido) => {
+    if (!p.repartidor && repartidores.length > 0) return toast.error('Elige qué repartidor lleva el pedido');
     try {
-      const rep = repartidores.find((r) => String(r.id) === repartidorId);
-      await api(`/pedidos/${p.id}/en-ruta`, { method: 'PUT', body: JSON.stringify({ repartidorId: rep?.id ?? null }) });
-      toast.success(`Pedido de ${p.cliente.nombre} en ruta${rep ? ` con ${rep.nombre}` : ''}`);
+      await api(`/pedidos/${p.id}/en-ruta`, { method: 'PUT', body: JSON.stringify({}) });
+      toast.success(`Pedido de ${p.cliente.nombre} en ruta${p.repartidor ? ` con ${p.repartidor.nombre}` : ''}`);
       cargar();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No se pudo mover a ruta', { duration: 6000 });
@@ -356,14 +306,12 @@ export default function PedidoManager() {
 
   const abrirCierre = (p: Pedido) => {
     setACerrar(p);
-    setPagoYapeId(null);
-    setYapes([]);
+    setCobro(cobroInicial());
     setCierre({
       entregados: String(p.cantidadSolicitada),
       devueltos: String(p.cantidadSolicitada),
       nuevos: '0',
-      precioNuevo: '30',
-      metodo: 'Efectivo',
+      precioNuevo: String(Number(p.precioUnitarioEnvase)),
     });
   };
 
@@ -374,27 +322,22 @@ export default function PedidoManager() {
   const recargas = entregados - nuevos;
   const deuda = entregados - devueltos - nuevos;
   const total = recargas * precioRecarga + nuevos * Number(cierre.precioNuevo);
-  const yapeElegido = yapes.find((y) => y.id === pagoYapeId);
+  const cob = resolverCobro(cobro, Math.max(0, total));
+  // Falta decidir qué pasa con lo no pagado (ej. solo llegó un Yape de 30 para 35)
+  const faltaDecidir = cob.falta > 0 && !cob.cuerpo.resto;
+  const cierreInvalido = total < 0 || nuevos > entregados || cob.manualDeMas || faltaDecidir;
 
   const completar = async () => {
     if (!aCerrar) return;
-    if (cierre.metodo === 'Yape' && !pagoYapeId) return toast.error('Selecciona el Yape recibido');
     setCerrando(true);
     try {
       const r = await api<Pedido>(`/pedidos/${aCerrar.id}/completar`, {
         method: 'PUT',
-        body: JSON.stringify({
-          cantidadEntregada: entregados,
-          vaciosDevueltos: devueltos,
-          envasesNuevosVendidos: nuevos,
-          metodoPago: cierre.metodo,
-          pagoId: cierre.metodo === 'Yape' ? pagoYapeId : undefined,
-        }),
+        body: JSON.stringify({ cantidadEntregada: entregados, vaciosDevueltos: devueltos, envasesNuevosVendidos: nuevos, ...cob.cuerpo }),
       });
-      toast.success(cierre.metodo === 'Link de pago' ? 'Entrega completada. Envía el link de pago al cliente.' : '¡Entrega completada!');
-      if (cierre.metodo === 'Link de pago' && r.solicitudPago) {
-        setLinkPago({ pedido: aCerrar, token: r.solicitudPago.token, monto: Number(r.solicitudPago.monto) });
-      }
+      const link = cob.cuerpo.resto === 'LINK' && r.solicitudPago;
+      toast.success(link ? 'Entrega completada. Envía el link de pago al cliente.' : cob.falta > 0 ? `Entrega completada. ${aCerrar.cliente.nombre} debe ${soles(cob.falta)}` : '¡Entrega completada!');
+      if (link) setLinkPago({ pedido: aCerrar, token: link.token, monto: Number(link.monto) });
       setACerrar(null);
       cargar();
     } catch (e) {
@@ -416,19 +359,6 @@ export default function PedidoManager() {
     }
   };
 
-  const cobrarEnEfectivo = async () => {
-    if (!aCobrar) return;
-    try {
-      await api(`/pedidos/${aCobrar.id}/cobrar`, { method: 'PUT', body: JSON.stringify({ metodoPago: 'Efectivo' }) });
-      toast.success(`Cobro de ${aCobrar.cliente.nombre} registrado en Caja`);
-      cargar();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo registrar el cobro');
-    } finally {
-      setACobrar(null);
-    }
-  };
-
   const copiar = async (texto: string) => {
     try {
       await navigator.clipboard.writeText(texto);
@@ -440,18 +370,23 @@ export default function PedidoManager() {
 
   // ---------- Datos derivados ----------
 
-  // Entregados que esperan pago por link (cualquier día)
-  const porCobrar = pedidos.filter((p) => p.estado === 'COMPLETADO' && p.metodoPago === 'Link de pago' && !p.pagoId);
+  // Entregados que aún deben dinero (cualquier día)
+  const porCobrar = pedidos.filter((p) => p.saldo > 0);
+  const delRepartidor = (p: Pedido) => filtroRep === null || p.repartidor?.id === filtroRep;
 
-  const pendientes = pedidos.filter((p) => p.estado === 'PENDIENTE');
-  const enRuta = pedidos.filter((p) => p.estado === 'EN_RUTA');
+  const pendientes = pedidos.filter((p) => p.estado === 'PENDIENTE' && delRepartidor(p));
+  const enRuta = pedidos.filter((p) => p.estado === 'EN_RUTA' && delRepartidor(p));
   const completadosHoy = pedidos
-    .filter((p) => p.estado === 'COMPLETADO' && esHoy(p.fechaCompletado))
+    .filter((p) => p.estado === 'COMPLETADO' && esHoy(p.fechaCompletado) && delRepartidor(p))
     .sort((a, b) => new Date(b.fechaCompletado!).getTime() - new Date(a.fechaCompletado!).getTime());
 
   const bidonesPendientes = pendientes.reduce((s, p) => s + p.cantidadSolicitada, 0);
   const bidonesRuta = enRuta.reduce((s, p) => s + p.cantidadSolicitada, 0);
-  const cobradoHoy = completadosHoy.filter((p) => p.metodoPago !== 'Link de pago' || p.pagoId).reduce((s, p) => s + Number(p.montoTotal ?? 0), 0);
+  const cobradoHoy = completadosHoy.reduce((s, p) => s + Number(p.montoTotal ?? 0) - p.saldo, 0);
+  const reparto = repartidores.map((r) => {
+    const suyos = pedidos.filter((p) => p.repartidor?.id === r.id);
+    return { ...r, enRuta: suyos.filter((p) => p.estado === 'EN_RUTA').length, hoy: suyos.filter((p) => p.estado === 'COMPLETADO' && esHoy(p.fechaCompletado)).length };
+  });
 
   const resumen = [
     { label: 'Pendientes', valor: pendientes.length, sub: `${bidonesPendientes} bidones`, icon: Clock, color: 'bg-amber-50 text-amber-600' },
@@ -468,16 +403,14 @@ export default function PedidoManager() {
         icon={ShoppingCart}
         actions={
           <>
-            {repartidores.length > 0 && (
-              <label className="flex items-center gap-2 text-sm text-slate-600">
-                <Truck size={16} className="text-slate-400" />
-                <span className="hidden xl:inline">Repartidor</span>
-                <Select value={repartidorId} onChange={(e) => elegirRepartidor(e.target.value)} className="max-w-48" aria-label="Repartidor que sale a ruta">
-                  <option value="">Sin asignar</option>
-                  {repartidores.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
-                </Select>
-              </label>
-            )}
+            <Segmented
+              value={vista}
+              onChange={setVista}
+              options={[
+                { value: 'tablero', label: <><LayoutGrid size={14} /> Tablero</> },
+                { value: 'historial', label: <><History size={14} /> Historial</> },
+              ]}
+            />
             <Button icon={Plus} onClick={abrirNuevo}>Nuevo pedido</Button>
           </>
         }
@@ -499,39 +432,66 @@ export default function PedidoManager() {
         ))}
       </div>
 
-      {/* Por cobrar con link de pago */}
-      {porCobrar.length > 0 && (
+      {/* Pedidos entregados con deuda */}
+      {vista === 'tablero' && porCobrar.length > 0 && (
         <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
-            <CreditCard size={16} /> Por cobrar con link de pago
-            <span className="font-normal text-amber-700">
-              · {porCobrar.length} pedido{porCobrar.length !== 1 && 's'} · {soles(porCobrar.reduce((s, p) => s + Number(p.montoTotal ?? 0), 0))}
-            </span>
-          </h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-amber-900">
+              <HandCoins size={16} /> Por cobrar
+              <span className="font-normal text-amber-800">
+                · {porCobrar.length} pedido{porCobrar.length !== 1 && 's'} · {soles(porCobrar.reduce((s, p) => s + p.saldo, 0))}
+              </span>
+            </h3>
+            <Link to="/deudas" className="shrink-0 text-sm font-semibold text-amber-900 hover:underline">Ver deudas</Link>
+          </div>
           <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {porCobrar.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5">
+            {porCobrar.slice(0, 6).map((p) => (
+              <div key={p.id} className="flex items-center gap-1 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold capitalize text-slate-800">{p.cliente.nombre}</p>
                   <p className="text-xs text-slate-500">
-                    #{p.id} · {new Date(p.fechaCompletado!).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })} ·{' '}
-                    <span className="font-semibold text-slate-700">{soles(Number(p.montoTotal ?? 0))}</span>
+                    #{p.id} · {new Date(p.fechaCompletado!).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })} · debe{' '}
+                    <span className="font-semibold text-slate-700">{soles(p.saldo)}</span>
+                    {p.saldo < Number(p.montoTotal) && ` de ${soles(Number(p.montoTotal))}`}
                   </p>
                 </div>
-                <IconButton icon={Link2} label="Ver link de pago" tone="brand" onClick={() => verLink(p)} />
-                <IconButton icon={Banknote} label="Pagó en efectivo" tone="brand" onClick={() => setACobrar(p)} />
+                <IconButton icon={Link2} label="Link de pago con tarjeta" tone="brand" onClick={() => verLink(p)} />
+                <IconButton icon={Banknote} label="Registrar cobro" tone="brand" onClick={() => setACobrar(aDeuda(p))} />
               </div>
             ))}
           </div>
         </section>
       )}
 
+      {/* Repartidores: resumen del día y filtro */}
+      {vista === 'tablero' && !cargando && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por repartidor">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-slate-600"><Truck size={15} className="text-slate-400" /> Repartidores</span>
+          {reparto.length === 0 && <span className="text-sm text-slate-500">Aún no hay repartidores.</span>}
+          {reparto.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              aria-pressed={filtroRep === r.id}
+              onClick={() => setFiltroRep(filtroRep === r.id ? null : r.id)}
+              className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${filtroRep === r.id ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}
+            >
+              <span className="font-semibold">{r.nombre}</span>
+              <span className="text-xs text-slate-500"> · {r.enRuta} en ruta · {r.hoy} hoy</span>
+            </button>
+          ))}
+          <Link to="/personal" className="text-sm font-semibold text-brand-700 hover:underline">Administrar personal</Link>
+        </div>
+      )}
+
+      {vista === 'historial' && !cargando && <HistorialPedidos pedidos={pedidos} repartidores={repartidores} onAbrir={setAbierto} />}
+
       {/* Tablero */}
       {cargando ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-96" />)}
         </div>
-      ) : (
+      ) : vista === 'tablero' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <Columna titulo="Pendientes" icono={Clock} color="bg-amber-100 text-amber-700" cantidad={pendientes.length} extra={`${bidonesPendientes} bidones`} vacio="No hay pedidos por despachar">
             {pendientes.map((p) => (
@@ -539,10 +499,7 @@ export default function PedidoManager() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold capitalize text-slate-900">{p.cliente.nombre}</p>
-                    <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-500">
-                      <MapPin size={12} className="shrink-0" />
-                      {p.cliente.direccion}
-                    </p>
+                    <Direccion c={p.cliente} />
                   </div>
                   <span className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700">
                     <Droplets size={12} />
@@ -560,6 +517,17 @@ export default function PedidoManager() {
                     </>
                   )}
                 </div>
+                {repartidores.length > 0 && (
+                  <Select
+                    value={p.repartidor?.id ?? ''}
+                    onChange={(e) => asignar(p, e.target.value)}
+                    className={`mt-2.5 py-1.5 text-xs ${p.repartidor ? '' : 'border-amber-300 text-amber-800'}`}
+                    aria-label={`Repartidor del pedido de ${p.cliente.nombre}`}
+                  >
+                    <option value="">Elegir repartidor…</option>
+                    {repartidores.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+                  </Select>
+                )}
                 <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-2.5">
                   <IconButton icon={Edit2} label="Editar pedido" tone="brand" onClick={() => abrirEdicion(p)} />
                   <IconButton icon={XCircle} label="Cancelar pedido" tone="red" onClick={() => setACancelar(p)} />
@@ -577,20 +545,21 @@ export default function PedidoManager() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold capitalize text-slate-900">{p.cliente.nombre}</p>
-                    <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-500">
-                      <MapPin size={12} className="shrink-0" />
-                      {p.cliente.direccion}
-                    </p>
+                    <Direccion c={p.cliente} />
                   </div>
                   <span className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700">
                     <Droplets size={12} />
                     {p.cantidadSolicitada}
                   </span>
                 </div>
-                {p.repartidor && (
-                  <p className="mt-2 flex items-center gap-1 text-xs text-slate-500">
-                    <Truck size={12} /> {p.repartidor.nombre}
-                  </p>
+                {repartidores.length > 0 && (
+                  <label className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                    <Truck size={13} className="shrink-0" />
+                    <Select value={p.repartidor?.id ?? ''} onChange={(e) => asignar(p, e.target.value)} className="py-1 text-xs font-medium" aria-label={`Repartidor del pedido de ${p.cliente.nombre}`}>
+                      {!p.repartidor && <option value="">Sin asignar</option>}
+                      {repartidores.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+                    </Select>
+                  </label>
                 )}
                 <p className="mt-1 text-xs text-slate-500">
                   A cobrar aprox. <span className="font-semibold text-slate-700">{soles(p.cantidadSolicitada * Number(p.precioUnitarioRecarga))}</span>
@@ -610,23 +579,18 @@ export default function PedidoManager() {
 
           <Columna titulo="Completados hoy" icono={CheckCircle2} color="bg-emerald-100 text-emerald-700" cantidad={completadosHoy.length} extra={soles(cobradoHoy)} vacio="Aún no hay entregas hoy">
             {completadosHoy.map((p) => (
-              <article key={p.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+              <article key={p.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 pl-3.5 pr-1.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold capitalize text-slate-800">{p.cliente.nombre}</p>
-                  <p className="text-xs text-slate-400">
-                    {hora(p.fechaCompletado!)} · {p.cantidadEntregada ?? 0} bidones
+                  <p className="truncate text-xs text-slate-500">
+                    {hora(p.fechaCompletado!)} · {p.cantidadEntregada ?? 0} bidones{p.repartidor && ` · ${p.repartidor.nombre}`}
                   </p>
                 </div>
                 <div className="text-right">
                   <p className="text-sm font-bold tabular-nums text-slate-900">{soles(Number(p.montoTotal ?? 0))}</p>
-                  {p.metodoPago === 'Link de pago' && !p.pagoId ? (
-                    <button onClick={() => verLink(p)} className="inline-flex" title="Ver link de pago">
-                      <Badge tone="amber">Por cobrar</Badge>
-                    </button>
-                  ) : (
-                    <Badge tone={TONO_METODO[p.metodoPago ?? ''] ?? 'slate'}>{p.metodoPago ?? 'Pagado'}</Badge>
-                  )}
+                  {p.saldo > 0 ? <Badge tone="amber">Debe {soles(p.saldo)}</Badge> : <Badge tone={TONO_METODO[p.metodoPago ?? ''] ?? 'slate'}>{p.metodoPago ?? 'Pagado'}</Badge>}
                 </div>
+                <IconButton icon={ScrollText} label="Ver o corregir pedido" tone="brand" onClick={() => setAbierto(p)} />
               </article>
             ))}
           </Columna>
@@ -649,7 +613,8 @@ export default function PedidoManager() {
           </>
         }
       >
-        <Field label="Cliente">
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Cliente</span>
           {cliente ? (
             <div className="flex items-start justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50/60 p-3">
               <div className="min-w-0">
@@ -686,7 +651,7 @@ export default function PedidoManager() {
                   ]}
                 />
               </div>
-              <Input placeholder="Dirección de entrega" value={nuevoCliente.direccion} onChange={(e) => setNuevoCliente({ ...nuevoCliente, direccion: e.target.value })} />
+              <DireccionInput placeholder="Dirección de entrega" value={nuevoCliente} onChange={(u) => setNuevoCliente({ ...nuevoCliente, ...u })} />
               <Input type="tel" placeholder="Teléfono" value={nuevoCliente.telefono} onChange={(e) => setNuevoCliente({ ...nuevoCliente, telefono: e.target.value })} />
               <div className="flex gap-2">
                 <Button variant="secondary" className="flex-1" onClick={() => setCreandoCliente(false)}>Volver</Button>
@@ -720,7 +685,7 @@ export default function PedidoManager() {
               )}
             </div>
           )}
-        </Field>
+        </div>
 
         <div className="grid grid-cols-2 gap-4">
           <Field label="Bidones">
@@ -730,6 +695,15 @@ export default function PedidoManager() {
             <Input type="number" step="0.10" min={0} value={precio} onChange={(e) => setPrecio(e.target.value)} className="text-center font-bold" />
           </Field>
         </div>
+
+        {repartidores.length > 0 && (
+          <Field label="Repartidor" hint="Puedes dejarlo para cuando salga a ruta">
+            <Select value={repartidorNuevo} onChange={(e) => setRepartidorNuevo(e.target.value)}>
+              <option value="">Sin asignar todavía</option>
+              {repartidores.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+            </Select>
+          </Field>
+        )}
 
         <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
           <span className="text-sm text-slate-600">Total estimado</span>
@@ -741,18 +715,23 @@ export default function PedidoManager() {
       <Modal
         open={aCerrar !== null}
         onClose={() => setACerrar(null)}
-        size="lg"
+        size="xl"
         title="Finalizar entrega"
         subtitle={aCerrar ? `Pedido #${aCerrar.id}` : ''}
         footer={
           <>
+            {faltaDecidir && (
+              <span className="mr-auto self-center text-sm font-medium text-amber-700">
+                {cob.pagado > 0 ? `Faltan ${soles(cob.falta)}: elige qué pasa con eso` : 'Marca el pago recibido'}
+              </span>
+            )}
             <Button variant="secondary" onClick={() => setACerrar(null)}>Volver</Button>
             <button
               onClick={completar}
-              disabled={cerrando}
+              disabled={cerrando || cierreInvalido}
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
             >
-              <Check size={16} /> {cerrando ? 'Cerrando…' : `Confirmar y cobrar ${soles(total)}`}
+              <Check size={16} /> {cerrando ? 'Cerrando…' : cob.pagado > 0 ? `Confirmar y cobrar ${soles(cob.pagado)}` : 'Confirmar entrega'}
             </button>
           </>
         }
@@ -782,65 +761,6 @@ export default function PedidoManager() {
               </Field>
             </div>
 
-            <Field label="Método de pago">
-              <Segmented<Metodo>
-                full
-                value={cierre.metodo}
-                onChange={(metodo) => setCierre({ ...cierre, metodo })}
-                options={[
-                  { value: 'Efectivo', label: <><Banknote size={15} /> Efectivo</> },
-                  { value: 'Yape', label: <><Smartphone size={15} /> Yape</> },
-                  { value: 'Transferencia', label: <><Landmark size={15} /> Transferencia</> },
-                  { value: 'Link de pago', label: <><CreditCard size={15} /> Tarjeta (link)</> },
-                ]}
-              />
-            </Field>
-
-            {cierre.metodo === 'Link de pago' && (
-              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
-                <Link2 size={16} className="mt-0.5 shrink-0" />
-                Se generará un link para que el cliente pague {soles(total)} con tarjeta desde su celular. El pedido quedará <b>por cobrar</b> hasta que pague.
-              </p>
-            )}
-
-            {cierre.metodo === 'Yape' && (
-              <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3">
-                <p className="mb-2 text-sm font-semibold text-violet-900">Yapes recibidos sin asociar</p>
-                {yapes.length === 0 ? (
-                  <p className="text-sm text-violet-700">No hay pagos Yape pendientes. Verifica que la app del celular esté enviando las notificaciones.</p>
-                ) : (
-                  <div className="max-h-48 space-y-1.5 overflow-y-auto">
-                    {yapes.map((y) => {
-                      const coincide = Math.abs(Number(y.monto) - total) < 0.01;
-                      const elegido = pagoYapeId === y.id;
-                      return (
-                        <label
-                          key={y.id}
-                          className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                            elegido ? 'border-violet-400 bg-white ring-2 ring-violet-200' : 'border-transparent bg-white/70 hover:bg-white'
-                          }`}
-                        >
-                          <input type="radio" name="yape" checked={elegido} onChange={() => setPagoYapeId(y.id)} className="accent-violet-600" />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-medium capitalize text-slate-800">{(y.remitente || 'Sin nombre').toLowerCase()}</p>
-                            <p className="text-xs text-slate-500">{hora(y.fechaHora)} · {hace(y.fechaHora)}</p>
-                          </div>
-                          <span className="font-bold tabular-nums text-slate-900">{soles(Number(y.monto))}</span>
-                          {coincide && <Badge tone="green">Coincide</Badge>}
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-                {yapeElegido && Math.abs(Number(yapeElegido.monto) - total) >= 0.01 && (
-                  <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-amber-700">
-                    <AlertTriangle size={14} />
-                    El Yape ({soles(Number(yapeElegido.monto))}) no coincide con el total ({soles(total)}).
-                  </p>
-                )}
-              </div>
-            )}
-
             <div className="space-y-1.5 rounded-xl bg-slate-50 px-4 py-3 text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>Recargas ({recargas} × {soles(precioRecarga)})</span>
@@ -857,6 +777,12 @@ export default function PedidoManager() {
                 <span className="tabular-nums text-emerald-600">{soles(total)}</span>
               </div>
             </div>
+
+            {nuevos > entregados ? (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Los envases nuevos no pueden superar los bidones entregados.</p>
+            ) : total > 0 ? (
+              <SelectorCobro total={total} value={cobro} onChange={setCobro} />
+            ) : null}
 
             {deuda !== 0 && (
               <p
@@ -914,7 +840,7 @@ export default function PedidoManager() {
               <Button variant="secondary" icon={Copy} onClick={() => copiar(urlPago(linkPago.token))}>Copiar</Button>
             </div>
             <a
-              href={`https://wa.me/${telefonoWhatsApp(linkPago.pedido.cliente.telefono ?? '')}?text=${encodeURIComponent(mensajeWhatsApp(linkPago.pedido, linkPago.monto, linkPago.token))}`}
+              href={urlWhatsApp(linkPago.pedido.cliente.telefono ?? '', mensajeWhatsApp(linkPago.pedido, linkPago.monto, linkPago.token))}
               target="_blank"
               rel="noreferrer"
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#1f9d55] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#188046]"
@@ -928,13 +854,16 @@ export default function PedidoManager() {
         )}
       </Modal>
 
-      <ConfirmDialog
-        open={aCobrar !== null}
-        title="Registrar cobro en efectivo"
-        message={`${aCobrar?.cliente.nombre} pagó ${soles(Number(aCobrar?.montoTotal ?? 0))} en efectivo. Se registrará en Caja y el link de pago quedará anulado.`}
-        confirmLabel="Registrar cobro"
-        onConfirm={cobrarEnEfectivo}
-        onCancel={() => setACobrar(null)}
+      <CobrarDeuda deuda={aCobrar} onClose={() => setACobrar(null)} onCobrado={cargar} />
+      <DetallePedido
+        pedido={abierto}
+        repartidores={repartidores}
+        onClose={() => setAbierto(null)}
+        onCambio={cargar}
+        onCobrar={(p) => {
+          setAbierto(null);
+          setACobrar(aDeuda(p));
+        }}
       />
     </div>
   );

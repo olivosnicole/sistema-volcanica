@@ -74,6 +74,11 @@ model Cliente {
   // NUEVO: Acumulador de envases que debe el cliente
   bidonesPrestados Int       @default(0)    
 
+  // Ubicación confirmada con el servicio de mapas (null = dirección sin validar)
+  latitud          Float?
+  longitud         Float?
+  direccionMapa    String?   // dirección tal como la reconoce el mapa
+
   ruta             Ruta?     @relation(fields: [rutaId], references: [id])
   entregas         Entrega[]
   pedidos          Pedido[]  // NUEVO: Relación con el historial de pedidos
@@ -98,12 +103,13 @@ model Pedido {
   
   // Estado y Conciliación
   estado                String    @default("PENDIENTE") // PENDIENTE, EN_RUTA, COMPLETADO, CANCELADO
-  metodoPago            String?   // Efectivo, Yape, Transferencia
+  metodoPago            String?   // Efectivo, Yape, Transferencia, Tarjeta, Mixto, Deuda o Link de pago
   
-  // Enlace EXACTO con el Yape detectado por tu app
-  pagoId                Int?      @unique
-  pago                  RegistroPago? @relation(fields: [pagoId], references: [id])
-  
+  // Pagos del pedido: puede haber varios (dos Yapes, Yape + efectivo, abonos de una deuda).
+  // Lo que falta para llegar a montoTotal es la deuda del cliente.
+  pagos                 RegistroPago[]
+  correcciones          CorreccionPedido[]
+
   fechaCreacion         DateTime  @default(now())
   fechaCompletado       DateTime?
 
@@ -115,6 +121,19 @@ model Pedido {
   solicitudPago         SolicitudPago?
 
   movimientos           MovimientoInventario[]
+}
+
+// Historial de correcciones de un pedido completado (solo Jefe de Planta o CEO)
+model CorreccionPedido {
+  id            Int      @id @default(autoincrement())
+  pedidoId      Int
+  pedido        Pedido   @relation(fields: [pedidoId], references: [id])
+  fecha         DateTime @default(now())
+  usuarioNombre String
+  motivo        String
+  cambios       String   // texto legible, ej. "Entregados: 5 → 4; Total: S/ 50.00 → S/ 40.00"
+
+  @@index([pedidoId])
 }
 
 // KARDEX DE BIDONES
@@ -169,15 +188,21 @@ model Gasto {
   usuarioId   Int?
   usuario     Usuario? @relation(fields: [usuarioId], references: [id])
 
+  // Repartidor que usó la gasolina (obligatorio en COMBUSTIBLE)
+  empleadoId  Int?
+  empleado    Empleado? @relation(fields: [empleadoId], references: [id])
+
   @@index([fecha])
 }
 
-// Trabajador de planta o reparto. Se paga por producción y/o con un básico.
+// Trabajador de planta o reparto. Operarios y repartidores cobran por día trabajado (ver Asistencia);
+// el jefe de planta cobra un básico mensual y/o comisión por producción.
 model Empleado {
   id            Int      @id @default(autoincrement())
   nombre        String
   dni           String?
   cargo         String   // OPERARIO | REPARTIDOR | JEFE_PLANTA
+  pagoDiario    Decimal  @default(0) @db.Decimal(10, 2) // S/ por día trabajado
   sueldoBase    Decimal  @default(0) @db.Decimal(10, 2) // básico mensual fijo
   tarifaLavado  Decimal  @default(0) @db.Decimal(10, 2) // S/ por bidón que él lavó
   tarifaEntrega Decimal  @default(0) @db.Decimal(10, 2) // S/ por bidón que él entregó
@@ -192,6 +217,23 @@ model Empleado {
   movimientos   MovimientoInventario[]
   pedidos       Pedido[]
   pagos         PagoPlanilla[]
+  asistencias   Asistencia[]
+  gastos        Gasto[]
+}
+
+// Asistencia diaria. Sin fila = día sin marcar; trabajo = false es una falta registrada.
+model Asistencia {
+  id         Int      @id @default(autoincrement())
+  empleadoId Int
+  empleado   Empleado @relation(fields: [empleadoId], references: [id])
+  fecha      DateTime @db.Date
+  trabajo    Boolean
+  nota       String?
+  marcadoPor String?
+  marcadoEn  DateTime @default(now())
+
+  @@unique([empleadoId, fecha])
+  @@index([fecha])
 }
 
 // Planilla cerrada de un empleado en un mes. Guarda los números del momento del cierre.
@@ -203,6 +245,8 @@ model PagoPlanilla {
   lavados          Int       @default(0)
   entregas         Int       @default(0)
   lavadosPlanta    Int       @default(0)
+  dias             Int       @default(0) // días trabajados
+  montoDias        Decimal   @default(0) @db.Decimal(10, 2)
   montoBase        Decimal   @db.Decimal(10, 2)
   montoProduccion  Decimal   @db.Decimal(10, 2)
   bonos            Decimal   @default(0) @db.Decimal(10, 2)
@@ -256,9 +300,13 @@ model RegistroPago {
   entregaId       Int?     @unique
   entrega         Entrega? @relation(fields: [entregaId], references: [id])
 
-  // NUEVO: Relación inversa para enlazar este pago a un Pedido específico
-  pedido          Pedido?
+  // Pedido que cubre este pago (null = Yape sin asociar o ingreso suelto)
+  pedidoId        Int?
+  pedido          Pedido?  @relation(fields: [pedidoId], references: [id])
   solicitudPago   SolicitudPago?
+
+  @@index([pedidoId])
+  @@index([fechaHora])
 }
 
 // PASARELA DE PAGO: link que se envía al cliente para pagar un pedido con tarjeta.

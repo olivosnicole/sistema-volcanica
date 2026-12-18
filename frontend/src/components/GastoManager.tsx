@@ -22,6 +22,7 @@ import { soles, mesActual, hoyISO, SelectorMes, nombreMes } from '../lib/formato
 import {
   PageHeader, Card, StatCard, Badge, Button, IconButton, Modal, ConfirmDialog, Field, Input, Select, SearchInput, EmptyState, Skeleton,
 } from './ui';
+import { usePaginas } from './ui/Paginacion';
 
 interface Gasto {
   id: number;
@@ -33,6 +34,8 @@ interface Gasto {
   comprobante: string | null;
   recurrente: boolean;
   usuario: { nombre: string } | null;
+  empleadoId: number | null;
+  empleado: { id: number; nombre: string } | null;
 }
 
 interface Respuesta {
@@ -43,12 +46,13 @@ interface Respuesta {
   totalAnterior: number;
   fijosMesAnterior: number;
   porCategoria: Record<string, number>;
+  gasolina: { empleadoId: number | null; nombre: string; monto: number; registros: number }[];
 }
 
 export const CATEGORIAS: Record<string, { label: string; icon: LucideIcon }> = {
   INSUMOS: { label: 'Insumos', icon: FlaskConical },
   SERVICIOS: { label: 'Servicios (luz, agua)', icon: Zap },
-  COMBUSTIBLE: { label: 'Combustible', icon: Fuel },
+  COMBUSTIBLE: { label: 'Gasolina / combustible', icon: Fuel },
   MANTENIMIENTO: { label: 'Mantenimiento', icon: Wrench },
   ALQUILER: { label: 'Alquiler', icon: Home },
   ENVASES: { label: 'Compra de envases', icon: Package },
@@ -64,6 +68,7 @@ const formVacio = () => ({
   metodoPago: 'Efectivo',
   comprobante: '',
   recurrente: false,
+  empleadoId: '',
 });
 
 const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' });
@@ -83,6 +88,12 @@ export default function GastoManager() {
   const [editando, setEditando] = useState<Gasto | null>(null);
   const [form, setForm] = useState(formVacio());
   const [guardando, setGuardando] = useState(false);
+  const [repartidores, setRepartidores] = useState<{ id: number; nombre: string; cargo: string }[]>([]);
+  useEffect(() => {
+    api<{ id: number; nombre: string; cargo: string }[]>('/empleados?activos=1')
+      .then((e) => setRepartidores(e.filter((x) => x.cargo === 'REPARTIDOR')))
+      .catch(() => {});
+  }, []);
   const [aEliminar, setAEliminar] = useState<Gasto | null>(null);
 
   const cargar = useCallback(async () => {
@@ -111,6 +122,7 @@ export default function GastoManager() {
         metodoPago: g.metodoPago,
         comprobante: g.comprobante ?? '',
         recurrente: g.recurrente,
+        empleadoId: g.empleadoId ? String(g.empleadoId) : '',
       });
     } else {
       // Si se está viendo un mes pasado, el gasto nuevo se propone en ese mes
@@ -121,9 +133,10 @@ export default function GastoManager() {
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
+    if (form.categoria === 'COMBUSTIBLE' && !form.empleadoId) return toast.error('Elige qué repartidor usó la gasolina');
     setGuardando(true);
     try {
-      const body = JSON.stringify({ ...form, monto: Number(form.monto) });
+      const body = JSON.stringify({ ...form, monto: Number(form.monto), empleadoId: form.empleadoId ? Number(form.empleadoId) : null });
       if (editando) await api(`/gastos/${editando.id}`, { method: 'PUT', body });
       else await api('/gastos', { method: 'POST', body });
       toast.success(editando ? 'Gasto actualizado' : 'Gasto registrado');
@@ -162,6 +175,7 @@ export default function GastoManager() {
   const gastos = (datos?.gastos ?? []).filter(
     (g) => (!categoria || g.categoria === categoria) && (!q.trim() || g.descripcion.toLowerCase().includes(q.trim().toLowerCase()))
   );
+  const { visibles, pie } = usePaginas(gastos, `${mes}|${categoria}|${q}`);
   const categoriasOrdenadas = Object.entries(datos?.porCategoria ?? {}).sort((a, b) => b[1] - a[1]);
   const maxCat = categoriasOrdenadas[0]?.[1] ?? 0;
   const variacion = datos && datos.totalAnterior > 0 ? ((datos.total - datos.totalAnterior) / datos.totalAnterior) * 100 : null;
@@ -215,8 +229,9 @@ export default function GastoManager() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        {/* Por categoría */}
-        <Card title="Por categoría" className="xl:order-2">
+        {/* Por categoría y gasolina por repartidor */}
+        <div className="space-y-6 xl:order-2">
+        <Card title="Por categoría">
           {categoriasOrdenadas.length === 0 ? (
             <p className="py-6 text-center text-sm text-slate-500">Sin gastos en el mes</p>
           ) : (
@@ -249,6 +264,23 @@ export default function GastoManager() {
             </ul>
           )}
         </Card>
+        <Card title="Gasolina por repartidor" icon={Fuel}>
+          {!datos?.gasolina.length ? (
+            <p className="py-2 text-sm text-slate-500">Sin gastos de gasolina en el mes.</p>
+          ) : (
+            <ul className="space-y-3 text-sm">
+              {datos.gasolina.map((g) => (
+                <li key={g.empleadoId ?? 'sin'} className="flex items-center justify-between gap-3">
+                  <span className={g.empleadoId ? 'text-slate-700' : 'text-amber-800'}>
+                    {g.nombre} <span className="text-xs text-slate-500">· {g.registros} {g.registros === 1 ? 'carga' : 'cargas'}</span>
+                  </span>
+                  <span className="font-semibold tabular-nums text-slate-900">{soles(g.monto)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        </div>
 
         {/* Lista */}
         <Card bodyClassName="p-0" className="xl:order-1 xl:col-span-2">
@@ -278,7 +310,7 @@ export default function GastoManager() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {gastos.map((g) => {
+                  {visibles.map((g) => {
                     const C = CATEGORIAS[g.categoria] ?? CATEGORIAS.OTROS;
                     return (
                       <tr key={g.id} className="group hover:bg-slate-50">
@@ -289,6 +321,7 @@ export default function GastoManager() {
                             {g.recurrente && <span title="Gasto fijo mensual"><Repeat size={12} className="text-violet-500" /></span>}
                           </p>
                           <p className="text-xs text-slate-500">
+                            {g.empleado && <span className="font-medium text-slate-700">{g.empleado.nombre} · </span>}
                             {g.metodoPago}
                             {g.comprobante && ` · ${g.comprobante}`}
                             {g.usuario && ` · ${g.usuario.nombre}`}
@@ -309,6 +342,7 @@ export default function GastoManager() {
               </table>
             </div>
           )}
+          {pie}
         </Card>
       </div>
 
@@ -337,6 +371,15 @@ export default function GastoManager() {
               {Object.entries(CATEGORIAS).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}
             </Select>
           </Field>
+          {form.categoria === 'COMBUSTIBLE' && (
+            <Field label="¿Qué repartidor la usó?" hint={repartidores.length ? undefined : 'Primero agrega repartidores en Personal'}>
+              <Select value={form.empleadoId} onChange={(e) => setForm({ ...form, empleadoId: e.target.value })} required>
+                <option value="">Elegir repartidor…</option>
+                {editando?.empleado && !repartidores.some((r) => r.id === editando.empleado!.id) && <option value={editando.empleado.id}>{editando.empleado.nombre}</option>}
+                {repartidores.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+              </Select>
+            </Field>
+          )}
           <Field label="Descripción">
             <Input value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} placeholder="Ej. Compra de tapas" />
           </Field>

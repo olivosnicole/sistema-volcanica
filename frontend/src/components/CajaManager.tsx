@@ -18,6 +18,7 @@ import {
   Skeleton,
   type Tono,
 } from './ui';
+import { usePaginas } from './ui/Paginacion';
 
 interface Pago {
   id: number;
@@ -106,6 +107,7 @@ export default function CajaManager() {
       return pasaFiltro && pasaBusqueda;
     });
   }, [pagos, filtro, busqueda]);
+  const { visibles, pie } = usePaginas(filtrados, `${filtro}|${busqueda}`);
 
   return (
     <div className="space-y-6">
@@ -171,7 +173,7 @@ export default function CajaManager() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtrados.map((p) => {
+                {visibles.map((p) => {
                   const f = new Date(p.fechaHora);
                   const esYape = p.metodoPago.includes('Yape');
                   return (
@@ -224,6 +226,7 @@ export default function CajaManager() {
             </table>
           </div>
         )}
+        {pie}
       </Card>
 
       <Modal

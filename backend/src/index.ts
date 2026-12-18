@@ -8,8 +8,10 @@ import pedidoRoutes from './routes/pedido.routes';
 import inventarioRoutes from './routes/inventario.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import { authRoutes, usuarioRoutes, auditoriaRoutes } from './routes/auth.routes';
-import { gastoRoutes, empleadoRoutes, planillaRoutes, finanzasRoutes } from './routes/finanzas.routes';
+import { gastoRoutes, empleadoRoutes, asistenciaRoutes, planillaRoutes, finanzasRoutes } from './routes/finanzas.routes';
 import reportesRoutes from './routes/reportes.routes';
+import deudasRoutes from './routes/deudas.routes';
+import direccionRoutes from './routes/direccion.routes';
 import pagoPublicoRoutes from './routes/pagoPublico.routes';
 import { requireAuth, requireRol, appOUsuario, auditar } from './middleware/auth';
 
@@ -47,6 +49,9 @@ app.get('/api/app/ping', appOUsuario('CEO', 'JEFE_PLANTA'), (_req, res) => {
 
 app.use('/api/clientes', ...gestion, clienteRoutes);
 app.use('/api/pedidos', ...gestion, pedidoRoutes);
+app.use('/api/deudas', ...gestion, deudasRoutes);
+// Solo consulta el mapa, no modifica datos: no va a la bitácora
+app.use('/api/direcciones', requireAuth, requireRol('CEO', 'JEFE_PLANTA'), direccionRoutes);
 app.use('/api/jornadas', ...gestion, jornadaRoutes);
 app.use('/api/dashboard', ...gestion, dashboardRoutes);
 app.use('/api/inventario', ...todos, inventarioRoutes); // el controlador limita qué registra el operario
@@ -54,6 +59,7 @@ app.use('/api/usuarios', ...soloCeo, usuarioRoutes);
 // Finanzas: cada router aplica su propio control de rol
 app.use('/api/gastos', requireAuth, auditar, gastoRoutes);
 app.use('/api/empleados', requireAuth, auditar, empleadoRoutes);
+app.use('/api/asistencia', requireAuth, auditar, asistenciaRoutes);
 app.use('/api/planilla', requireAuth, auditar, planillaRoutes);
 app.use('/api/finanzas', requireAuth, auditar, finanzasRoutes);
 // Reportes PDF/Excel: el router valida el rol según el tipo de reporte

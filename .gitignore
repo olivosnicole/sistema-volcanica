@@ -22,3 +22,6 @@ backend/.devin/
 .DS_Store
 Thumbs.db
 *.log
+
+# Copias de la base de datos (contienen datos y contraseñas cifradas; no subir)
+respaldos/

@@ -67,7 +67,6 @@ async function main() {
             }
           : { monto, metodoPago: 'Efectivo', remitente: cliente.nombre, origen: 'PEDIDO', fechaHora: fecha },
       });
-      const pagoId = pago.id;
       if (yape) yapes++;
 
       await prisma.pedido.create({
@@ -81,7 +80,7 @@ async function main() {
           montoTotal: monto,
           estado: 'COMPLETADO',
           metodoPago: yape ? 'Yape' : 'Efectivo',
-          pagoId,
+          pagos: { connect: { id: pago.id } },
           fechaCreacion: fecha,
           fechaCompletado: new Date(fecha.getTime() + entre(30, 180) * 60 * 1000),
         },
