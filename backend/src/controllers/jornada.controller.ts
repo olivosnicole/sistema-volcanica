@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 
-const prisma = new PrismaClient();
 
 // 1. Jefe de Planta asigna los bidones al repartidor al inicio del día
 export const iniciarJornada = async (req: Request, res: Response): Promise<void> => {

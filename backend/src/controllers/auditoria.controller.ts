@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../db';
 
-const prisma = new PrismaClient();
 
 // GET /api/auditoria?usuarioId=&desde=YYYY-MM-DD&hasta=YYYY-MM-DD&q=&limite=
 export const listarAuditoria = async (req: Request, res: Response) => {

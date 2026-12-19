@@ -1,5 +1,6 @@
 // URL del backend. Se puede cambiar con VITE_API_URL en frontend/.env
-export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
+// Compilado, el panel lo entrega el mismo servidor que la API: basta con /api
+export const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 
 const CLAVE_TOKEN = 'volcanica.token';
 

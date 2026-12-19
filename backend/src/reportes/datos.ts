@@ -1,9 +1,8 @@
 // Arma los datos de cada reporte en un formato común, que luego se dibuja en PDF o Excel.
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { saldoPedido, ventaPorMetodo } from '../services/cobro.service';
 import { rangoMes, calcularPlanilla, resumenMes } from '../controllers/finanzas.controller';
 
-const prisma = new PrismaClient();
 
 export type TipoColumna = 'texto' | 'numero' | 'soles' | 'fecha' | 'fechaHora' | 'porcentaje';
 export interface Columna {

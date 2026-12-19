@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { obtenerStock } from '../services/inventario.service';
 import { saldoPedido, ventaPorMetodo } from '../services/cobro.service';
 
-const prisma = new PrismaClient();
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 

@@ -1,14 +1,16 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { firmarToken, registrarEvento } from '../middleware/auth';
 
-const prisma = new PrismaClient();
 
 // Bloqueo simple contra fuerza bruta: 5 intentos fallidos por email => 10 minutos de espera
 const intentos = new Map<string, { fallos: number; hasta: number }>();
 const MAX_FALLOS = 5;
 const BLOQUEO_MS = 10 * 60 * 1000;
+
+// Contraseñas iniciales del README: son públicas, así que en internet no se aceptan
+const INICIALES = new Set(['Volcanica-CEO-2026', 'Volcanica-Jefe-2026', 'Volcanica-Oper-2026']);
 
 const publico = (u: { id: number; nombre: string; email: string; rol: string }) => ({
   id: u.id,
@@ -22,6 +24,10 @@ export const login = async (req: Request, res: Response) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
   const password = String(req.body?.password ?? '');
   if (!email || !password) return res.status(400).json({ error: 'Ingresa tu correo y contraseña' });
+
+  if (process.env.NODE_ENV === 'production' && INICIALES.has(password)) {
+    return res.status(403).json({ error: 'Esa es una contraseña inicial y es pública. Cámbiala antes de publicar el sistema.' });
+  }
 
   const estado = intentos.get(email);
   if (estado && estado.hasta > Date.now()) {

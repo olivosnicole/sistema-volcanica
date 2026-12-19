@@ -1,0 +1,31 @@
+# Publicación en Render (plan gratuito): un solo servicio entrega el panel web y la API.
+# La base de datos va aparte, en Neon. Pasos en PUBLICAR.md
+services:
+  - type: web
+    name: volcanica
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    buildCommand: >-
+      npm --prefix backend ci --include=dev &&
+      npm --prefix backend run build &&
+      npm --prefix frontend ci --include=dev --legacy-peer-deps &&
+      npm --prefix frontend run build
+    startCommand: npm --prefix backend run start:prod
+    healthCheckPath: /api/salud
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TZ # "hoy", "este mes" y los reportes usan la hora de Perú
+        value: America/Lima
+      - key: GEO_CIUDAD
+        value: Chiclayo, Lambayeque
+      - key: JWT_SECRET
+        generateValue: true
+      - key: YAPE_APP_KEY
+        generateValue: true
+      - key: DATABASE_URL # la pide Render al crear el servicio
+        sync: false

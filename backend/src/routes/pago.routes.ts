@@ -1,9 +1,8 @@
 import { Router } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { registrarPago, obtenerPagosRecientes } from '../controllers/pago.controller';
 
 const router = Router();
-const prisma = new PrismaClient()
 
 router.get('/yape-pendientes', async (req, res) => {
   try {

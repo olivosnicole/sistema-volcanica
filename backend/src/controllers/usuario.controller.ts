@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { PrismaClient, Rol } from '@prisma/client';
+import { Rol } from '@prisma/client';
+import { prisma } from '../db';
 
-const prisma = new PrismaClient();
 const ROLES: Rol[] = ['CEO', 'JEFE_PLANTA', 'OPERARIO'];
 const emailValido = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
