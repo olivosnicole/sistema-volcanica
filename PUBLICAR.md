@@ -52,6 +52,7 @@ La dirección será parecida a `https://volcanica.onrender.com`. `JWT_SECRET` y 
 
 ## 5. Conecta la app Android
 
+Abre `https://tu-direccion.onrender.com/app` en el celular para descargarla (también hay un botón en Caja).
 En la app pon la dirección de Render (con `https://`) y la clave `YAPE_APP_KEY`, que está en Render → tu
 servicio → **Environment**.
 
@@ -62,7 +63,8 @@ DNS que te indique en el panel del dominio.
 
 ## Después
 
-- **Actualizar el sistema:** cada cambio que llega a `main` se publica solo, incluidas las migraciones.
+- **Actualizar el sistema:** cuando los cambios estén en `main`, pulsa **Manual Deploy → Deploy latest commit** en
+  Render; las migraciones se aplican solas. Si conectas tu cuenta de GitHub en Render, se publica automáticamente.
 - **Datos separados:** desde que publicas, la base de tu PC y la de Neon son distintas. Lo que registres en una
   no aparece en la otra.
 - **Plan gratuito:** tras 15 minutos sin uso el servicio se duerme y la primera visita tarda cerca de un minuto.

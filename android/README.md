@@ -12,6 +12,8 @@ los envía automáticamente a **Caja** del sistema (aparecen como "App automáti
 
 ## Instalar en el celular
 
+**Desde internet:** si el sistema está publicado, abre su dirección terminada en `/app` en el celular.
+
 **Opción rápida:** copia `release/VolcanicaYape-1.0.apk` al celular y ábrelo. Android pedirá
 permitir "instalar apps desconocidas" para el explorador de archivos.
 
