@@ -89,6 +89,13 @@ app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Ruta no encontrada' });
 });
 
+// Instalador de la app Android: se abre desde el celular en /app
+const APK = path.join(__dirname, '..', '..', 'android', 'release', 'VolcanicaYape-1.0.apk');
+app.get('/app', (_req, res) => {
+  if (!fs.existsSync(APK)) return res.status(404).send('El instalador no está disponible');
+  res.type('application/vnd.android.package-archive').set('Cache-Control', 'no-cache').download(APK, 'VolcanicaYape.apk');
+});
+
 // Panel web compilado (frontend/dist): en producción lo entrega este mismo servidor
 const PANEL = path.join(__dirname, '..', '..', 'frontend', 'dist');
 if (enProduccion && fs.existsSync(path.join(PANEL, 'index.html'))) {

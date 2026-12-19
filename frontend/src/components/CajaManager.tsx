@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react';
-import { Smartphone, Plus, RefreshCw, Wallet, Banknote, Monitor, Link2, Unlink, Receipt, Truck, CreditCard } from 'lucide-react';
+import { Smartphone, Plus, RefreshCw, Wallet, Banknote, Monitor, Link2, Unlink, Receipt, Truck, CreditCard, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api } from '../lib/api';
+import { api, API_URL } from '../lib/api';
 import {
   PageHeader,
   Card,
@@ -118,6 +118,14 @@ export default function CajaManager() {
         actions={
           <>
             <Button variant="ghost" icon={RefreshCw} onClick={cargar} aria-label="Actualizar" />
+            <Button
+              variant="secondary"
+              icon={Download}
+              title="App Android que registra los Yapes. Ábrelo desde el celular que los recibe"
+              onClick={() => window.location.assign(API_URL.replace(/\/api$/, '/app'))}
+            >
+              Descargar app
+            </Button>
             <Button icon={Plus} onClick={() => setModal(true)}>Ingreso manual</Button>
           </>
         }
