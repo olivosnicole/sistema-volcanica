@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { r2, saldoPedido } from '../services/cobro.service';
 
-const prisma = new PrismaClient();
 const router = Router();
 
 // GET /api/deudas -> clientes que deben envases y/o dinero, con sus pedidos por cobrar

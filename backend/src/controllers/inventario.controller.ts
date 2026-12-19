@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import {
   obtenerStock,
   registrarMovimiento,
@@ -7,7 +7,6 @@ import {
   TIPOS_MOVIMIENTO,
 } from '../services/inventario.service';
 
-const prisma = new PrismaClient();
 
 const inicioDelDia = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const claveDia = (d: Date) =>

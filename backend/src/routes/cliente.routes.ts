@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { getClientes, createCliente, updateCliente, deleteCliente } from '../controllers/cliente.controller';
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+import { prisma } from '../db';
 
 const router = Router();
 

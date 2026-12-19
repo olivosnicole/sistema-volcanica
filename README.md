@@ -95,6 +95,10 @@ VITE_API_URL=http://mi-servidor:3000/api
 Instala `android/release/VolcanicaYape-1.0.apk` en el celular que recibe los Yape y
 configúrala con la IP de la PC y la clave `YAPE_APP_KEY`. Detalles en [android/README.md](android/README.md).
 
+## Publicar en internet
+
+Guía paso a paso con opciones gratuitas (Neon y Render): [PUBLICAR.md](PUBLICAR.md).
+
 ## Usuarios iniciales
 
 Creados por `npm run db:usuarios`. **Cambia las contraseñas al entrar** (menú lateral → Cambiar contraseña).
@@ -116,6 +120,7 @@ antes de correr el comando.
 | `backend`  | `npm run typecheck`   | Revisar tipos de TypeScript                         |
 | `backend`  | `npm run db:migrate`  | Aplicar migraciones pendientes                      |
 | `backend`  | `npx prisma studio`   | Ver y editar la base de datos en el navegador       |
+| `backend`  | `npm run db:nube`     | Copiar la base local a una vacía en la nube          |
 | `frontend` | `npm run dev`         | Panel web en modo desarrollo                        |
 | `frontend` | `npm run build`       | Versión optimizada en `frontend/dist`               |
 

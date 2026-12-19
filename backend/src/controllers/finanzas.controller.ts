@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { PrismaClient, Prisma, Empleado } from '@prisma/client';
+import { Prisma, Empleado } from '@prisma/client';
+import { prisma } from '../db';
 
-const prisma = new PrismaClient();
 
 export const CATEGORIAS_GASTO = [
   'INSUMOS',

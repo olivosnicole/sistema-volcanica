@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../db';
 import {
   ReglaNegocioError,
   despacharPedido,
@@ -16,7 +17,6 @@ import {
   reemplazarCobro, resumenMetodo, saldoPedido, sumaPagos,
 } from '../services/cobro.service';
 
-const prisma = new PrismaClient();
 const router = Router();
 
 const falla = (res: Response, e: unknown, mensaje: string) => {

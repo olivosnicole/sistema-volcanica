@@ -2,11 +2,10 @@
 // Solo exponen lo mínimo del pedido y nunca reciben ni guardan números de tarjeta reales
 // (con Culqi la tarjeta se tokeniza en el navegador; en modo DEMO solo se aceptan tarjetas de prueba).
 import { Router, Request } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { resumenMetodo } from '../services/cobro.service';
 import { cobrar, llavePublica, PagoRechazado, TARJETAS_DEMO } from '../services/pasarela.service';
 
-const prisma = new PrismaClient();
 const router = Router();
 
 // Límite simple de intentos de pago por IP: 10 cada 10 minutos

@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 
-const prisma = new PrismaClient();
 
 // 1. Recibir pago (Webhook para la App Android o Ingreso Manual)
 export const registrarPago = async (req: Request, res: Response): Promise<void> => {
